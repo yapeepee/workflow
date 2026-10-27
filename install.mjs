@@ -210,20 +210,28 @@ function nodeStack(dir) {
   const stop = [];
   const full = [];
 
-  // Angular: ngc type-checks TypeScript AND templates (strictTemplates); plain tsc never sees template errors.
+  const angularJson = angular ? readJson(path.join(dir, 'angular.json')) : null;
+  const target = (p, name) => p?.architect?.[name] || p?.targets?.[name];
+  // Angular: ngc type-checks TypeScript AND templates (strictTemplates); plain tsc never sees template errors. It runs on
+  // the tsconfig each project builds with by default (a library names it per configuration): with the projects under
+  // projects/, the root tsconfig.json only references them ("files": []), so ngc on it checks nothing and always passes.
+  const buildTsconfig = (p) => {
+    const build = target(p, 'build');
+    return build?.options?.tsConfig ?? build?.configurations?.[build.defaultConfiguration]?.tsConfig;
+  };
+  const ngcConfigs = [...new Set(Object.values(angularJson?.projects || {}).map(buildTsconfig))].filter((f) => f && fs.existsSync(path.join(dir, f)));
+  if (!ngcConfigs.length && tsconfig) ngcConfigs.push(tsconfig);
   const typecheck =
-    angular && has('@angular/compiler-cli') && tsconfig
-      ? { name: 'typecheck', run: `${x} ngc -p ${tsconfig} --noEmit` }
+    angular && has('@angular/compiler-cli') && ngcConfigs.length
+      ? { name: 'typecheck', run: ngcConfigs.map((f) => `${x} ngc -p ${f} --noEmit`).join(' && ') }
       : has('typescript') && tsconfig
         ? { name: 'typecheck', run: `${x} tsc --noEmit -p ${tsconfig}` }
         : null;
-  const angularJson = angular ? readJson(path.join(dir, 'angular.json')) : null;
-  const testTarget = (p) => p?.architect?.test || p?.targets?.test;
-  const angularTests = angularJson ? Object.entries(angularJson.projects || {}).filter(([, p]) => testTarget(p)) : [];
+  const angularTests = angularJson ? Object.entries(angularJson.projects || {}).filter(([, p]) => target(p, 'test')) : [];
   const angularHasTest = angularTests.length > 0;
   // Karma needs a headless browser. The unit-test builder (the default since Angular 21) runs Vitest in Node with jsdom,
   // unless its runner is set to karma. With several test projects the builders can differ, so the package decides.
-  const singleTarget = angularTests.length === 1 ? testTarget(angularTests[0][1]) : null;
+  const singleTarget = angularTests.length === 1 ? target(angularTests[0][1], 'test') : null;
   const builder = singleTarget?.builder || '';
   const karma = /:karma$/.test(builder) || (/:unit-test$/.test(builder) ? singleTarget.options?.runner === 'karma' : has('karma'));
   const headless = karma ? ' --browsers=ChromeHeadless' : '';

@@ -798,18 +798,22 @@ try {
   );
 
   // the Stop stage runs related tests on Angular and .NET as well (it used to run only lint and typecheck, or the build)
-  const ngRepo = (name, angularJson) => {
+  const ngRepo = (name, angularJson, tsconfigs = { 'tsconfig.app.json': '{}' }) => {
     const dir = path.join(base, name);
     fs.mkdirSync(dir, { recursive: true });
     g(dir, 'init', '-q');
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'shop', devDependencies: { '@angular/core': '21', '@angular/compiler-cli': '21', typescript: '5', eslint: '9', karma: '6' } }));
     fs.writeFileSync(path.join(dir, 'angular.json'), JSON.stringify(angularJson));
-    fs.writeFileSync(path.join(dir, 'tsconfig.app.json'), '{}');
+    for (const [file, text] of Object.entries(tsconfigs)) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    }
     g(dir, 'add', '-A');
     g(dir, 'commit', '-qm', 'init');
     const res = spawnSync(process.execPath, [INSTALL, dir], { encoding: 'utf8', env });
     const stacks = res.status === 0 ? JSON.parse(fs.readFileSync(path.join(dir, '.solo', 'config.json'), 'utf8')).stacks : [];
-    return { res, tests: stacks.find((s) => s.name === 'angular')?.stop.find((st) => st.name === 'tests') };
+    const stop = stacks.find((s) => s.name === 'angular')?.stop || [];
+    return { res, stop, tests: stop.find((st) => st.name === 'tests') };
   };
   const vitestNg = ngRepo('ng vitest', { projects: { shop: { root: '', architect: { test: { builder: '@angular/build:unit-test' } } } } });
   check(
@@ -822,6 +826,30 @@ try {
     "Angular with Karma: ChromeHeadless, and spec paths relative to the project's sourceRoot, not its root",
     karmaNg.tests?.run === 'npx --no-install ng test shop --watch=false --browsers=ChromeHeadless {files:--include}' && karmaNg.tests.relativeTo === 'projects/shop/src',
     karmaNg.res.stderr || JSON.stringify(karmaNg.tests),
+  );
+  const projectsNg = ngRepo(
+    'ng projects',
+    {
+      projects: {
+        shop: { root: 'projects/shop', architect: { build: { options: { tsConfig: 'projects/shop/tsconfig.app.json' } }, test: { builder: '@angular/build:unit-test' } } },
+        ui: {
+          root: 'projects/ui',
+          projectType: 'library',
+          architect: { build: { configurations: { production: { tsConfig: 'projects/ui/tsconfig.lib.prod.json' }, development: { tsConfig: 'projects/ui/tsconfig.lib.json' } }, defaultConfiguration: 'production' } },
+        },
+      },
+    },
+    {
+      'tsconfig.json': '{ "files": [], "references": [{ "path": "./projects/shop/tsconfig.app.json" }] }',
+      'projects/shop/tsconfig.app.json': '{}',
+      'projects/ui/tsconfig.lib.json': '{}',
+      'projects/ui/tsconfig.lib.prod.json': '{}',
+    },
+  );
+  check(
+    "Angular with its projects under projects/: ngc checks the tsconfig each project builds with (a library's from its default configuration), not the root tsconfig.json that only references them",
+    projectsNg.stop.find((st) => st.name === 'typecheck')?.run === 'npx --no-install ngc -p projects/shop/tsconfig.app.json --noEmit && npx --no-install ngc -p projects/ui/tsconfig.lib.prod.json --noEmit',
+    projectsNg.res.stderr || JSON.stringify(projectsNg.stop),
   );
   const dotnetRepo = (name, testCsproj) => {
     const dir = path.join(base, name);
