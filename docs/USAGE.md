@@ -17,7 +17,7 @@ How to install it, use it day to day, configure it and troubleshoot it. The desi
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # should print 103/103 passed
+node selftest.mjs              # should print 115/115 passed
 node install.mjs --user-only   # skills, subagents, status line, personal CLAUDE.md → ~/.claude
 ```
 
@@ -115,6 +115,9 @@ Project level (now and then)
   /product       product rules (P1…): who uses it, core flows, what it does not do
   /architecture  architecture rules (A1…), the recipe and reference file for each kind of change
   every task's /spec, /phase and /ship checks against both
+
+Requirements (as they arrive)
+  /intake        a Jira card, a document, a photo or a call → .solo/requirements/, one file per feature
 ```
 
 Besides the phase plan, you approve at two points: the task card of an M or L task, and anything that needs a new architectural pattern (a new way of doing something, a new dependency, a structural change, a patch that breaks a rule). A change to an acceptance line also waits for you. Before planning, /spec checks the architecture impact: which recipe each kind of change follows, and which reference file. While architecture.md is not written yet, it takes the closest existing feature as the reference and proposes adding that recipe.
@@ -122,6 +125,30 @@ Besides the phase plan, you approve at two points: the task card of an M or L ta
 Each `/phase`: tests for this phase only → implement (with a fit check before any patch) → check → code review (only when this phase's diff is large or risky) → commit → mark it done in plan.md. `/ship` runs once, after the last phase: the full check, the test guard, `/secure` (a security review of the whole branch) and a check against the architecture decisions and the patches the branch adds, and then it writes `ship.md`.
 
 For a complete example (who does each step, with which model, and what you review), see [ARCHITECTURE §3](ARCHITECTURE.md).
+
+### Requirements: one file per feature
+
+A requirement that reaches you in a Jira card, a document, a photo or a call belongs in `.solo/requirements/`, not in the conversation: after `/clear`, the conversation is gone.
+
+- **Adding a source**: `/intake <Jira key, file or pasted text>`. It keeps the source as received in `sources/`, compares it with the last version of the same card, writes each point as a rule in its feature's file (a new feature gets a file and an index line), puts uncertain points in `.solo/questions.md`, and lists the done rules and tasks the change affects. You rarely need to type it: Claude runs it on its own when you bring a new requirement, and the prompt hook reminds it when you mention a card it has no snapshot of. A decision you state in passing ("the cashier confirmed: print the clerk's name in the footer") is written into the feature file in the same turn.
+- **A feature file**:
+  ```
+  # Deposit slip
+  Code: src/Vouchers/DepositSlipBuilder.cs
+
+  ## Rules
+  - DS1 one Excel file per export, a sheet per bank · PROJ-48 · done (deposit-slip)
+  - DS2 25 rows per page · PROJ-52 · todo
+  - DS3 the deposit date stays blank · PROJ-48 · open Q31
+
+  ## Change log
+  - 2026-10-27 · PROJ-52 · DS2 36 → 25 rows per page · DS2
+  ```
+  The status says whether the code does it yet: `done (<task>)`, `todo (<task>)`, or `open Q<n>` while that question in `.solo/questions.md` waits for an answer.
+- **How it reaches Claude**: only `index.md` (one line per feature, with the words people use for it) loads every session. When a prompt mentions one of a feature's keywords, or a card its rules cite, the prompt hook tells Claude which file to read; the rules load only then. `/spec` reads the features a request touches and writes new or changed rules into their files before the task card, whose acceptance lines then cite rule ids; `/ship` marks the proven rules done.
+- **Checked on every edit**: a feature file missing from the index, an index line without keywords, an id used twice, a rule without a status, or a rule still `open` on an answered question goes straight back to Claude. You can run the same check with `node .solo/engine/requirements.mjs`.
+- **An existing project**: start with the features you are working on. `/intake` the card they came from, or an old task card (`/intake .solo/tasks/<slug>/spec.md`, saying the task has shipped, so its rules start as `done`).
+- **The hook finds what the keywords say**: when Claude misses a feature you mentioned, add the word you used to that feature's index line.
 
 ### Adding or changing a requirement mid-build
 
@@ -131,7 +158,7 @@ Just tell Claude. It first decides which level the change belongs to, then handl
 2. **It changes the scope or an acceptance line**: Claude first adds a line to the task card's Change log, updates the affected acceptance lines and their tests, then re-plans the phases not started yet. The current phase is finished and committed first, unless the change makes it moot.
 3. **It is really a new feature**: Claude adds it to `.solo/inbox.md` for a later `/spec`, without interrupting the current phase.
 
-Claude never changes an acceptance line on its own; it proposes the change and waits for you. A change to a product rule also updates `product.md` and `decisions.md`. New sessions receive the Change log automatically, so nothing is lost after `/clear`.
+Claude never changes an acceptance line on its own; it proposes the change and waits for you. A requirement change also updates its rule in `.solo/requirements/`, with a Change log line; a product-wide rule also updates `product.md` and `decisions.md`. New sessions receive the Change log automatically, so nothing is lost after `/clear`.
 
 ### When a change does not fit the structure
 
@@ -150,7 +177,8 @@ You do not have to spot these yourself: when a changed line adds a suppression, 
 | A project of your own starts, or a product rule changes | `/product [focus]` | Builds or updates `.solo/product.md` through an interview |
 | You just took over an existing project, or want to know whether its architecture holds up | `/architecture` | The main session reads the whole codebase and writes the rules, recipes and reference files, listing problems and rules a tool could check; `/clear` afterwards |
 | You want to know whether the current changes drift from the architecture | `/architecture check [base]` | Compares only the changes with `architecture.md`: violations, new patterns that need a decision, rules that are out of date |
-| A new feature or a change in requirements | `/spec <request>` | Writes a task card with numbered acceptance criteria that can be checked mechanically, checked against the product rules and recipes; for L tasks or vague requests, it interviews you one question at a time; M and L cards need your approval |
+| A Jira card, a document, a photo or a decision from a call arrives | `/intake <key, file or text>` (or just tell Claude) | Keeps the source as received, compares it with the last version, updates the feature's rules and `.solo/questions.md`, and lists the done rules and tasks it affects |
+| A new feature or a change in requirements | `/spec <request>` | Writes a task card with numbered acceptance criteria that can be checked mechanically, checked against the product rules, the feature's requirements and the recipes; new or changed rules go into the feature file first, and acceptance lines cite their ids; for L tasks or vague requests, it interviews you one question at a time; M and L cards need your approval |
 | Adding or changing a requirement mid-build | Just tell Claude | Claude sorts it first (see §4): inside the phase, it just does it; an acceptance change updates the card's Change log and its tests first; a new feature goes to the inbox |
 | A change does not fit the structure (you want a special case, a flag parameter or an `as any`) | Just tell Claude | Claude runs the fit check first (see §4): it shows its searches, then follows the owner, proposes a structural phase first, or keeps a patch with a line under Known deviations |
 | Not sure what to do next | `/spec` (no request) | Picks three items from `.solo/inbox.md` and suggests them |
@@ -163,7 +191,7 @@ You do not have to spot these yourself: when a changed line adds a suppression, 
 | You want a security review early | `/secure [focus]` | Reviews the whole branch carefully against `.solo/security.md`; on the first run, it builds that threat model with you |
 | You want Claude to commit or open the PR | `/ship commit` or `/ship pr` | Asks you before every commit and push |
 | End of a task | `/learn` | Records the lessons; when the same mistake (pattern) shows up a third time, it becomes a mechanical check |
-| Context above 60%, or leaving for more than an hour | `/handoff`, then `/clear` | Progress is written to a file, and the new session picks it up automatically |
+| Context above 60%, or leaving for more than an hour | `/handoff`, then `/clear` | Requirements settled in the session are written down first; then progress goes to a file, and the new session picks it up automatically |
 | Comparing approaches | `/proto <idea>` | Builds 2 to 3 throwaway prototypes; once you pick a direction, it goes through `/spec` |
 | Long mechanical work (a migration, for example) | `/goal <condition>` | Built into Claude Code; the condition must state the done criteria and the maximum number of rounds |
 | You want to write the code yourself and learn | Tell Claude "教我" | Claude guides you through writing it instead of handing you the answer |
@@ -182,7 +210,9 @@ The main session reads the code, analyses and designs itself, because a subagent
 - When the only cause of a failure is broken dependencies (for example a `node_modules` that is not installed properly), Claude is not blocked; you are told which restore command to run instead.
 - When Claude notices a problem unrelated to the task, it writes it to `.solo/inbox.md` instead of dealing with it on the spot.
 - After a new session, `/clear` or a compact, the current task card (with its Change log), the current phase and progress load automatically.
-- Every session and every custom subagent loads `.solo/product.md` and `.solo/architecture.md` (imported by `CLAUDE.local.md`); the built-in `/code-review` sees them too. Until they are written, each is two lines naming the command that builds it.
+- When a prompt mentions a feature that has a requirements file (one of its keywords, or a card its rules cite), Claude is told which file to read before it answers; the rules themselves are not loaded. A card with no snapshot yet gets a reminder to `/intake` it.
+- When Claude edits `.solo/requirements/` or `.solo/questions.md`, the files are checked at once, and any problem goes straight back to Claude.
+- Every session and every custom subagent loads `.solo/product.md`, `.solo/architecture.md` and the requirements index `.solo/requirements/index.md` (imported by `CLAUDE.local.md`); the built-in `/code-review` sees them too. Until `product.md` and `architecture.md` are written, each is two lines naming the command that builds it.
 - The status line always shows: `Opus · ctx 34% · 5h 23% (resets 14:00) · 7d 41% · main* · task:login-form`.
 
 ## 7. Usage and interruptions
@@ -197,9 +227,9 @@ The main session reads the code, analyses and designs itself, because a subagent
 
 | Location | Contents | Who can see it |
 |---|---|---|
-| `~/.claude/skills/`, `~/.claude/agents/` | 15 skills, 4 subagents | Only you; not in any repo |
+| `~/.claude/skills/`, `~/.claude/agents/` | 16 skills, 4 subagents | Only you; not in any repo |
 | `~/.claude/CLAUDE.md`, `~/.claude/solo-statusline.mjs` | Personal defaults, the usage status line | Only you |
-| `<repo>/.solo/` | engine, `config.json`, `rules/`, `ledger.json`, `decisions.md`, `inbox.md`, `product.md` (product rules), `architecture.md` (architecture rules and recipes), `architecture-review-*.md` (review reports), `security.md` (the threat model), task state, logs, baselines | Only you (excluded through `.git/info/exclude`) |
+| `<repo>/.solo/` | engine, `config.json`, `rules/`, `ledger.json`, `decisions.md`, `inbox.md`, `product.md` (product rules), `architecture.md` (architecture rules and recipes), `requirements/` (the index, one file per feature, `sources/`), `questions.md` (open requirement questions), `architecture-review-*.md` (review reports), `security.md` (the threat model), task state, logs, baselines | Only you (excluded through `.git/info/exclude`) |
 | `<repo>/CLAUDE.local.md` | Your instructions for this project | Only you (Claude Code's standard personal file name, also excluded) |
 | `<repo>/.claude/settings.local.json` | hooks, model, permissions | Only you (Claude Code's standard personal settings file, also excluded) |
 | `<repo>/.worktreeinclude` | Makes `claude -w` worktrees get the private files above too | Only you (excluded; not created when the team already has this file) |
@@ -207,7 +237,7 @@ The main session reads the code, analyses and designs itself, because a subagent
 | `<repo>/.git/info/exclude` | Exclude rules for the paths above (appended as a `# solo-ai-team` block) | Only you (it lives in `.git/`, which git never commits or pushes) |
 
 - If the team later commits its own `CLAUDE.md`, `.claude/settings.json` or `.claude/skills/`, you pull as usual without conflicts, and both sets of settings apply.
-- The cost: private files are not in git, so they have no version history and do not follow you to a new computer or a fresh clone. Once `CLAUDE.local.md`, `.solo/product.md`, `.solo/architecture.md`, `.solo/decisions.md` and `.solo/ledger.json` have built up content, back them up yourself now and then.
+- The cost: private files are not in git, so they have no version history and do not follow you to a new computer or a fresh clone. Once `CLAUDE.local.md`, `.solo/product.md`, `.solo/architecture.md`, `.solo/requirements/`, `.solo/questions.md`, `.solo/decisions.md` and `.solo/ledger.json` have built up content, back them up yourself now and then.
 - Git treats ignored files as expendable: if a teammate ever commits a `CLAUDE.local.md` or `.claude/settings.local.json` with the same name, `git pull` silently replaces yours with theirs. So at every session start the kit backs up those two files to `.solo/backup/`; when it finds they have become tracked files, it has Claude tell you in its first sentence and stops editing them.
 - The code Claude changes at your request (features, bug fixes, tests) stays in the working tree, of course: that is the work itself. It shows up in `git status`, and whether to commit it is up to you.
 
@@ -296,6 +326,6 @@ For a project type that is not detected, add a stack by hand, for example:
 
 ## 13. Uninstall
 
-**Project layer**: delete the repo's `.solo/`, `CLAUDE.local.md`, `.worktreeinclude` (only if it starts with the `solo-ai-team` marker, which means the kit created it), and the `proto.dir` folder (if you used `/proto`). If `.claude/settings.local.json` still holds permission settings of your own, delete only the three hooks that point to `.solo/engine/`; if the kit wrote the whole file, delete it. Finally, delete the `# solo-ai-team` block from `.git/info/exclude`. None of this affects the team's repo.
+**Project layer**: delete the repo's `.solo/`, `CLAUDE.local.md`, `.worktreeinclude` (only if it starts with the `solo-ai-team` marker, which means the kit created it), and the `proto.dir` folder (if you used `/proto`). If `.claude/settings.local.json` still holds permission settings of your own, delete only the four hooks that point to `.solo/engine/`; if the kit wrote the whole file, delete it. Finally, delete the `# solo-ai-team` block from `.git/info/exclude`. None of this affects the team's repo.
 
-**Personal layer**: delete the 15 skill folders in `~/.claude/skills/`, the 4 files in `~/.claude/agents/` and `~/.claude/solo-statusline.mjs`, then remove `statusLine` from `~/.claude/settings.json`.
+**Personal layer**: delete the 16 skill folders in `~/.claude/skills/`, the 4 files in `~/.claude/agents/` and `~/.claude/solo-statusline.mjs`, then remove `statusLine` from `~/.claude/settings.json`.

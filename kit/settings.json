@@ -13,6 +13,8 @@
       "Bash(node .solo/engine/test-guard.mjs *)",
       "Bash(node .solo/engine/patch-guard.mjs)",
       "Bash(node .solo/engine/patch-guard.mjs *)",
+      "Bash(node .solo/engine/requirements.mjs)",
+      "Bash(node .solo/engine/requirements.mjs *)",
       "Bash(git add *)",
       "Bash(git switch *)",
       "Bash(git worktree list *)"
@@ -75,6 +77,22 @@
               "hook-session-start.mjs"
             ],
             "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "-e",
+              "const p=require('path'),f=require('fs');let d=process.env.CLAUDE_PROJECT_DIR||process.cwd();for(;;){const s=p.join(d,'.solo','engine',process.argv[1]);if(f.existsSync(s)){import(require('url').pathToFileURL(s).href);break}const u=p.dirname(d);if(u===d)break;d=u}",
+              "hook-prompt.mjs"
+            ],
+            "timeout": 10
           }
         ]
       }

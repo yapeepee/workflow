@@ -9,6 +9,7 @@ metadata:
 
 Symptom: $ARGUMENTS
 
+0. If the repo has `.solo/requirements/`, read the rules of the feature involved first. Behavior a rule asks for is a requirement change, not a bug: record it with `/intake` or ask me. Behavior that breaks a rule is the bug; name the rule's id in the report.
 1. Reproduce before fixing. Turn the symptom into a failing test or a deterministic repro command. If you cannot reproduce it, collect evidence (full error, logs, config, recent commits via `git log -p -S "<symbol>"`); use `scout` for wide searches. Do not guess-fix.
 2. Localize: write down at most 3 hypotheses and test the cheapest first. If a known-good version exists, run `git bisect` with the repro command.
 3. State the root cause in one sentence — the cause, not the symptom. Then grep for the same pattern elsewhere: if it recurs, the concept has no single owner, so decide where the fix goes with the fit check in `CLAUDE.local.md` (when the repo has one) instead of fixing each place on its own.

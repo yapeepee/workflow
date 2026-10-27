@@ -34,11 +34,9 @@ Focus: "$ARGUMENTS" (empty → build `.solo/product.md` if it is still the stub,
    - P1 <rule the product must keep> (why: <reason>)
    ## Not doing
    - <deliberate non-goal> (why)
-   ## Open questions
-   - <question> · affects: <flows or rules>
    ```
 
-   Rules get IDs (P1, P2 …) so specs, reviews and decisions can point to them. Write rules and facts, not a feature list: features live in task specs.
+   Rules get IDs (P1, P2 …) so specs, reviews and decisions can point to them. Write rules and facts, not a feature list: features live in task specs. This file stays product-wide: the rules of a single feature (one screen, one export, one endpoint) go to `.solo/requirements/`, and open questions to `.solo/questions.md` (affects: the P ids).
 4. Show me the draft (or the diff when updating) and write it only after I approve.
 5. When a rule changed, append it to `.solo/decisions.md` (date · decision · why · rejected alternatives · revisit when) and list the open specs in `.solo/tasks/*/spec.md` that the change affects.
 

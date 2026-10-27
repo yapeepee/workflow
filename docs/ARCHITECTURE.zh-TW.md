@@ -145,7 +145,9 @@ context 用量超過 50–60%，或你要離開超過一小時，先 `/handoff` 
 | 個人層 | `~/.claude/CLAUDE.md` | 每個 session | 語言、溝通風格、通用原則 | 任何專案細節 |
 | 團隊的專案層 | repo 裡的 `CLAUDE.md`（如果團隊有） | 每個 session | 團隊的規範 | 套件不會修改它 |
 | 你的專案層 | `CLAUDE.local.md` | 每個 session | 指令、目錄地圖、流程、Gotchas | linter 能檢查的規則 |
-| 產品規則 | `.solo/product.md`（由 `CLAUDE.local.md` 匯入） | 每個 session 和每個自訂子代理 | 角色、核心流程、產品規則（P1…）、不做的事、待決問題；約 120 行以內 | 功能清單 |
+| 產品規則 | `.solo/product.md`（由 `CLAUDE.local.md` 匯入） | 每個 session 和每個自訂子代理 | 角色、核心流程、產品規則（P1…）、不做的事；約 120 行以內 | 功能清單、單一功能的規則 |
+| 需求索引 | `.solo/requirements/index.md`（由 `CLAUDE.local.md` 匯入） | 每個 session 和每個自訂子代理 | 每個功能一行：檔名、名稱和關鍵字；以及各檔案的格式 | 規則本身 |
+| 需求 | `.solo/requirements/<功能>.md`、`sources/`、`.solo/questions.md` | prompt hook 或 skill 指到時才讀（§20） | 每個功能目前的規則（編號 · 來源 · 狀態）和 Change log、原樣儲存的來源、待確認問題 | 任務、實作細節 |
 | 架構規則 | `.solo/architecture.md`（由 `CLAUDE.local.md` 匯入） | 每個 session 和每個自訂子代理 | 規則（A1…）、每種改動的標準做法和參考檔案、每個核心決定由哪個模組負責、已知例外（刻意保留的補丁）；約 200 行以內 | 目錄導覽、程式碼本身看得出來的事 |
 | 框架規則 | `.solo/rules/*.md`（由 `CLAUDE.local.md` 匯入） | 每個 session | 框架和語言的規則 | 全專案通用的規則 |
 | 流程 | `~/.claude/skills/*/SKILL.md` | 被呼叫時；只限使用者呼叫的 skill 連描述都不載入 | 做事的步驟 | 專案事實 |
@@ -157,7 +159,7 @@ context 用量超過 50–60%，或你要離開超過一小時，先 `/handoff` 
 
 自動記憶是 Claude Code 內建的功能。它和 `/learn` 的分工是：自動記憶是 Claude 隨手記的便條，`/learn` 產生的是經過你核准的正式規則。`/refresh` 會提醒你用 `/memory` 檢查自動記憶的大小。
 
-套件常駐在 context 的內容（`CLAUDE.local.md` 模板、匯入的框架規則、`product.md` 和 `architecture.md` 的空白版、三個可自動觸發的 skill 描述、四個子代理描述）合計約 2,000 tokens（以字元數除以 4 估算）。作為對照，Claude Code 團隊自己的 CLAUDE.md 約 2,500 tokens。`product.md` 和 `architecture.md` 寫好之後，每個 session 再多約 3,000 到 5,000 tokens；這是刻意的取捨，換來每個 session 和子代理都從同一份規則出發，所以兩份都有行數上限，`/refresh` 也會修剪它們。
+套件常駐在 context 的內容（`CLAUDE.local.md` 模板、匯入的框架規則、`product.md` 和 `architecture.md` 的空白版、還沒有功能的需求索引、四個可自動觸發的 skill 描述、四個子代理描述）合計約 3,000 tokens（以字元數除以 4 估算；其中約 600 是需求這一層帶進來的，每多一個功能，索引再多一行 30 到 60）。作為對照，Claude Code 團隊自己的 CLAUDE.md 約 2,500 tokens。`product.md` 和 `architecture.md` 寫好之後，每個 session 再多約 3,000 到 5,000 tokens；這是刻意的取捨，換來每個 session 和子代理都從同一份規則出發，所以兩份都有行數上限，`/refresh` 也會修剪它們。
 
 ## 5. 驗證與品質
 
@@ -344,6 +346,7 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 
 - **Stop hook 會讓每一輪多等幾秒到幾十秒。** 換到的是少一輪「人工發現錯誤、再請 Claude 修正」的來回。
 - **Stop 階段只跑改動旁邊的測試。** Angular 的 `ng test` 沒有像 `vitest related` 那樣沿著 import 找測試的模式，所以 Stop 階段用 `--include` 只跑和改動檔案同名的 spec；import 它的檔案的 spec，要到 full 階段才會跑。.NET 以專案為單位：會用到改動專案的測試專案整個跑。測試專案用到 Testcontainers 的 repo，Stop 階段不跑測試：這種測試需要 Docker，而且每次執行都會重新啟動容器，等於每一輪都要等整套整合測試跑完；如果還是想每一輪都跑，安裝訊息裡有要加的步驟。typecheck 用 `ngc` 而不是 `tsc`，因為只有 `ngc` 會檢查 template；代價是比較慢（見 §15）。`angular.json` 裡有多個專案時，ngc 會對每個專案各跑一次，錯誤訊息的路徑從該專案的資料夾算起。嫌慢的話，可以在 `.solo/config.json` 換回 `tsc --noEmit -p tsconfig.app.json`，但 template 錯誤就要等到 `ng build` 才會被發現。Karma 每次都要啟動瀏覽器：如果 PASS 訊息顯示 `angular/tests` 每輪都很慢，就把它加進 `disabledSteps`，或改用 unit-test builder（Vitest）。
+- **prompt hook 比對的是字，不是意思。** 只有某個功能的關鍵字、或它引用的來源卡號出現在 prompt 裡，hook 才會點出那個功能：沒人列進去的同義詞會漏掉（把它加進該功能的索引行），太短或太常見的關鍵字則會太常點到。它自己從不載入規則，所以漏掉時，只是換成 Claude 自己去找，不會把過時的規則塞進 context（§20）。
 - **baseline 比對是啟發式的。** 它以錯誤訊息的文字為 key，所以同一個檔案裡訊息完全相同的新錯誤，會被當成舊錯誤。
 - **Bash 權限規則是文字比對，不是安全邊界**（見 §8）。
 - **換行必須是 LF。** 安裝程式用以 `\n` 錨定的 regex 解析模板。git clone 由 `.gitattributes` 保證 LF；用其他方式複製、被轉成 CRLF 的檔案，會讓規則模板的 front matter 剝不乾淨。
@@ -351,7 +354,7 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 - **phase 迴圈和 `/secure` 還沒在真實任務上量過。** 它們是從一個真實專案的紀錄推出來的（見 §17），效果要看 `/ship` 的量測紀錄和 `/retro`。
 - **patch guard 是 regex。** 它只抓得到一行就看得出來的補丁：套件自己的清單（suppression、空的 catch、workaround 註解），以及專案架構規則宣告的 pattern。沒有規則描述的 special case、flag 參數、幾乎照抄的函式沒有這種標記，只能靠 fit check（§19）和 review。
 - **小 phase 不會經過 code review。** 改動低於 `review.minLines`、也沒碰到高風險路徑的 phase，不經 code review 就直接 commit；`/ship` 只審還沒 commit 的改動，所以一個由很多小 phase 組成的任務，可能完全沒經過新 context 的 review；`/phase` 和 `/ship` 的架構比對，是寫程式的同一個 session 在審自己。regex 抓不到的語意補丁，正是要靠這種 review 才抓得到。把門檻改成「上次 review 之後累計的行數」、而不是每個 phase 各算，可以補上這個缺口；目前還沒做。
-- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過，2026-10-23 加入相關測試後的 102 項在 macOS（Node 26）上通過，2026-10-27 加入 Angular 逐專案 typecheck 後的 103 項也通過；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。macOS 只跑過 selftest，以及 Stop 階段相關測試的人工檢查。
+- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過，2026-10-23 加入相關測試後的 102 項在 macOS（Node 26）上通過，2026-10-27 加入 Angular 逐專案 typecheck 後的 103 項，以及同一天加入需求這一層（§20）後的 115 項也通過；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。macOS 只跑過 selftest，以及 Stop 階段相關測試的人工檢查。
 - **能省多少額度，目前沒有量化數據。** 請用 `/usage` 的 attribution 和 statusline 自己量。
 - **Claude Code 變化很快。** 套件用到的功能多在 v2.1.2xx 之後才有，安裝前先 `claude update`。
 - **Anthropic 公布的數字**（80% 的合併程式碼、每人 8 倍的合併量、200% 的產出成長）多數是自我報告，而且以行數計算。這個架構不追求這些數字，也不用程式碼行數當指標。
@@ -517,6 +520,47 @@ Claude 只能提議修改驗收條件，不能自己改；SessionStart 會把 Ch
 
 selftest 涵蓋 engine 的部分：patch guard 只看改動的行、擋一次的流程和看整個分支的 CLI，架構規則的 pattern 在擁有者以外會擋、在擁有者裡不擋，以及不擋的地方（自動產生的程式碼、`patchGuard.allow`）；`test-guard --structural`；phase 格式裡的 `Type:` 行；以及安裝程式把 fit check 提供給舊版 `CLAUDE.local.md`。fit check 能不能讓跨 session 的程式更一致，還沒有量過；要看每個任務新增和移除的 deviations，以及 `/retro` 的重工數字。
 
+## 20. 活得比對話久的需求（2026-10）
+
+### 20.1 需求為什麼會不見
+
+在一個真實專案裡，一張 Jira 卡花了一整段 session 分析：存款單每頁幾筆、總表刪掉兩欄、六種匯出各自的規則。那個 session 準備 `/clear` 的時候，寫進檔案的只有待確認問題和一筆決策。任務卡記的是「這次要改什麼」，不是「這個功能現在必須遵守什麼」，所以一個功能的規則散在兩份 spec、它們的 Change log、待確認問題、決策紀錄和對話裡；還沒寫進任何 spec 的部分，就只存在對話裡。
+
+這其實是兩種失敗，解法不同。落檔：沒寫下來的需求，`/clear` 之後就沒了，取用做得再好也救不回來。取用：寫下來了、但不在 context 裡的規則會被漏看；而把所有規則塞進每個 session 也不是解法，因為 context 越長，模型能準確想起的內容就越少（Anthropic 稱為 context rot），何況大部分規則屬於這個 session 根本沒碰的功能。
+
+### 20.2 每個 session 只有索引，規則用到時才讀
+
+- **一個功能一份檔案**，`.solo/requirements/<功能>.md`：列出目前成立的規則，一行一條，`- <編號> <規則> · <來源> · done | todo | open Q<n>`，再加一段記錄舊值的 Change log。編號（每個功能一個前綴加數字）讓任務卡、待確認問題和 review 都能指到同一條規則；狀態說明程式做到了沒；來源說明是誰要求的。規則直接原地修改，所以這份檔案讀起來永遠是現況。
+- **原樣儲存的來源**，`sources/<卡號>.md`，只往後追加、不修改：卡片改了就加一段新的、帶日期的內容，由 `/intake` 跟上一段比對。這補上了私人檔案不在 git 裡、沒有歷史的缺口，又不用另外開一個 repo。
+- **待確認問題**，`.solo/questions.md`，格式沿用同一個專案自己長出來的寫法：問題、暫定做法、該問誰、影響哪些規則。等待答案的規則標成 `open Q<n>`。
+- **索引**，`index.md`，是每個 session 唯一會載入的部分：每個功能一行，附上大家實際用的稱呼（畫面名稱、卡片上的用詞、程式名稱），再加上各檔案的格式，讓任何一個 session 記下的需求都長得一樣。這正是 Anthropic 描述 Claude Code 本身的混合做法：少量內容一開始就載入，其餘透過檔案路徑這類輕量的識別資訊，用到時才讀。Claude Code 自己的 auto memory 也是這個形狀：`MEMORY.md` 一條一行，主題檔需要時才讀。
+
+取用不靠模型記得要去查：
+
+- **prompt hook**（UserPromptSubmit）會點出 prompt 裡出現關鍵字、或出現它所引用來源卡號的每個功能檔。它只加檔名，從不加規則：一個指標只佔一行，規則則在真正需要時，從檔案整份讀進來。Kiro 的 `fileMatch` steering 和 Claude Code 的 path-scoped rules 是碰到某類檔案才載入；這裡把同樣的觸發式載入用在話題上，因為需求在任何程式碼出現之前就會被討論。
+- **skill 在固定的時間點讀取。** `/spec` 先讀需求涉及的功能檔，把這次新增或改變的規則先寫進功能檔，再寫任務卡，並在驗收條件標出規則編號；`/phase` 讀它的驗收條件所引用的規則；`/ship` 把已證明的規則標成 `done`，並記下實作它的檔案；`/bugfix` 先拿回報的 bug 對照規則，因為規則本來就要求的行為是需求變更，不是 bug。
+
+落檔也不靠記得：
+
+- `CLAUDE.local.md` 規定需求要寫在檔案裡：對話中說出的需求或答案，在同一輪、動手之前就寫進它的功能檔（或待確認問題）。
+- `/intake` 處理一整份來源：Jira 卡（有連 Atlassian 工具時直接讀取）、文件、照片、電話。你帶來新需求時，Claude 也可以自己啟動它。
+- 提到還沒有快照的卡號時，prompt hook 會提醒你跑 `/intake`。卡號前綴是從已經存下來的快照學來的，所以 `UTF-8` 永遠不會被當成卡號。
+- `/handoff` 是 `/clear` 前的那一步，會先把這個 session 確定下來的需求寫下來，再寫進度。
+
+每次編輯這些檔案都會跑 `requirements.mjs`，exit code 2 會把結果直接交回給 Claude：索引裡沒有的功能檔、或沒有關鍵字的索引行（兩者都會讓規則找不到）、重複使用的編號、沒有狀態的規則，以及問題已經回答、規則卻還標著 `open`。
+
+### 20.3 沒有採用的做法
+
+- **向量資料庫或記憶伺服器（MCP）。** 功能檔只有幾十份、內容是精確的事實（25 筆、14 碼帳號），模型本身又很會搜尋，這時 grep 加上整份讀檔比相似度搜尋可靠，也不用多維護一個服務。Claude Code 團隊說過，他們一開始用本機向量索引，後來改成 agentic search，因為效果比較好，不過證據是非正式的；相似度搜尋在概念層級的查詢上仍然佔優勢，這正是這個設計已知的缺口（§13）。檔案多到上百份，或需要跨專案搜尋時，值得再評估。
+- **全部寫進 `product.md`。** 它每個 session 都會載入，功能細節會把全產品層級的規則淹沒。
+- **`.claude/rules/` 裡的 path-scoped rules。** 它是原生機制，讀到符合的檔案時才載入；但需求在任何程式碼出現之前就重要了，而且套件不碰團隊的 `.claude/` 資料夾。
+- **每個功能一個 skill。** 每個 skill 的描述都會常駐，清單會跟著產品一起長，而且 skill 是用來放流程的。
+- **在 `.solo/` 裡另外開一個私人 git repo。** Change log 和只追加的來源已經留下需要的歷史；多一個 repo，就多一個要保持同步的東西。
+
+### 20.4 驗證過的與沒驗證的
+
+selftest 涵蓋 engine 和安裝程式（見 README）。人工檢查：2026-10-27 用 Claude Code 2.1.311 在丟棄式 repo 裡跑 `claude -p`。問存款單每頁印幾筆，Claude 讀了 prompt hook 點出的檔案，回答規則的 25 筆（還沒實作），而不是程式裡的 36；對話中順口說出的需求，在改任何程式之前就變成一條帶待確認問題的規則；提到沒有快照的卡號，Claude 就跑了 `/intake`；對貼上的卡片跑 `/intake`，會存下原文、新增兩條規則、在沒變的規則上補上卡號，並在索引加一個關鍵字。還沒量過的：真實專案的規則能不能在幾週內一直保持最新，以及只靠關鍵字多常會找不到正確的檔案。
+
 ## 參考來源
 
 - [How AI Is Transforming Work at Anthropic](https://www.anthropic.com/research/how-ai-is-transforming-work-at-anthropic)
@@ -536,4 +580,5 @@ selftest 涵蓋 engine 的部分：patch guard 只看改動的行、擋一次的
 - §6、§17：[Models overview](https://platform.claude.com/docs/en/models/overview)、[Pricing](https://platform.claude.com/docs/en/about-claude/pricing)、[claude-code #72940（Explore 沿用主模型）](https://github.com/anthropics/claude-code/issues/72940)、[Spending your effort](https://claude.dev/blog/spending-your-effort/)
 - §18：[Create custom subagents](https://code.claude.com/docs/en/sub-agents)、[How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)、[Towards a science of scaling agent systems（Google Research）](https://research.google/blog/towards-a-science-of-scaling-agent-systems-when-and-why-agent-systems-work/)、[Don't Build Multi-Agents（Cognition）](https://cognition.com/blog/dont-build-multi-agents)、[Cognition 2026-04 的後續](https://cognition.com/blog/multi-agents-working)、[Evaluating AGENTS.md（arXiv 2602.11988）](https://arxiv.org/abs/2602.11988)、[Do Context Files Help Coding Agents?（arXiv 2607.27250）](https://arxiv.org/abs/2607.27250)、[matklad: ARCHITECTURE.md](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html)、[5 architecture tests for .NET（Milan Jovanović）](https://milanjovanovic.tech/blog/5-architecture-tests-you-should-add-to-your-dotnet-projects)、[eslint-plugin-boundaries](https://www.jsboundaries.dev/docs/overview/)、[BMAD-METHOD issue #446](https://github.com/bmad-code-org/BMAD-METHOD/issues/446)
 - §19：[Definition of refactoring（Martin Fowler）](https://martinfowler.com/bliki/DefinitionOfRefactoring.html)、[Rule of three](https://en.wikipedia.org/wiki/Rule_of_three_%28computer_programming%29)、[Leverage points（Donella Meadows）](https://donellameadows.org/archives/leverage-points-places-to-intervene-in-a-system/)、[System archetypes：shifting the burden](https://en.wikipedia.org/wiki/System_archetype)
+- §20：[Effective context engineering for AI agents（Anthropic）](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents)、[How Claude remembers your project](https://code.claude.com/docs/en/memory)、[Kiro steering](https://kiro.dev/docs/steering/)、[Settling the RAG debate：Claude Code 為什麼拿掉向量索引](https://smartscope.blog/en/ai-development/practices/rag-debate-agentic-search-code-exploration/)
 - Claude Code 官方文件：[hooks](https://code.claude.com/docs/en/hooks)、[skills](https://code.claude.com/docs/en/skills)、[sub-agents](https://code.claude.com/docs/en/sub-agents)、[model-config](https://code.claude.com/docs/en/model-config)、[costs](https://code.claude.com/docs/en/costs)、[memory](https://code.claude.com/docs/en/memory)、[permissions](https://code.claude.com/docs/en/permissions)、[permission-modes](https://code.claude.com/docs/en/permission-modes)、[settings](https://code.claude.com/docs/en/settings)、[worktrees](https://code.claude.com/docs/en/worktrees)、[statusline](https://code.claude.com/docs/en/statusline)、[advisor](https://code.claude.com/docs/en/advisor)、[code-review](https://code.claude.com/docs/en/code-review)

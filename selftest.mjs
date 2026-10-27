@@ -392,6 +392,58 @@ try {
   );
   fs.writeFileSync(planFile, planKeep);
 
+  // ---------- requirements: an index in every session, feature files on demand, pointers from the prompt hook ----------
+  write(
+    '.solo/requirements/index.md',
+    `${fs.readFileSync(path.join(KIT, 'templates', 'requirements-index.md'), 'utf8')}- \`deposit-slip.md\` 存款單（團體戶）· keywords: 存款單, DepositSlip\n- \`excel-export.md\` Voucher Excel export · keywords: Excel export, summary sheet\n`,
+  );
+  write(
+    '.solo/requirements/deposit-slip.md',
+    '# 存款單\nCode: src/DepositSlip.cs\n\n## Rules\n- DS1 one file per batch, a sheet per bank · SHOP-48 · done (deposit-slip)\n- DS2 25 rows per page · SHOP-52 · todo\n  - the sample prints exactly 25\n### Footer\n- DS3 no deposit date · SHOP-52 · open Q31\n\n## Change log\n- 2026-10-27 · SHOP-52 · DS2 36 → 25 rows per page · DS2\n',
+  );
+  const exportFile = write('.solo/requirements/excel-export.md', '# Voucher Excel export\n\n## Rules\n- EX1 the title is the voucher code and name · SHOP-52 · done (excel-export)\n');
+  write('.solo/requirements/sources/SHOP-52.md', '## 2026-10-27 17:42 · Jira\n25 rows per page\n');
+  const questionsFile = write('.solo/questions.md', `${fs.readFileSync(path.join(KIT, 'templates', 'questions.md'), 'utf8')}- Q31 · 2026-10-27 · drop the deposit date? · provisional: left blank · ask: the cashier · affects: DS3\n`);
+  r = tool('requirements.mjs', []);
+  check('requirements check passes on a well-formed store, the templates included', r.code === 0 && /OK \(2 features, 4 rules\)/.test(r.out), r.out);
+  const ask = (prompt) => hook('hook-prompt.mjs', { session_id: 'req', cwd: repo, hook_event_name: 'UserPromptSubmit', prompt });
+  r = ask('存款單每頁要印幾筆？');
+  check('prompt hook: a keyword names its feature file and no other (CJK text, no spaces)', r.code === 0 && /\.solo\/requirements\/deposit-slip\.md \(存款單\)/.test(r.out) && !/excel-export/.test(r.out), r.out);
+  r = ask('the depositslip paging looks wrong');
+  check('prompt hook: keywords match in any case', /deposit-slip\.md \(DepositSlip\)/.test(r.out), r.out);
+  r = ask('What does shop-52 change?');
+  check('prompt hook: a source key names every feature that cites it', /deposit-slip\.md \(SHOP-52\)/.test(r.out) && /excel-export\.md \(SHOP-52\)/.test(r.out) && !/\/intake/.test(r.out), r.out);
+  write('.solo/requirements/sources/call-2026-10-27.md', '## 2026-10-27 15:10 · call with the cashier\nprint the clerk in the footer\n'); // a dated source, named topic first
+  r = ask('SHOP-53 is in; the file is UTF-8 and signed with SHA-256; notes in call-2026');
+  check(
+    'prompt hook: a new key with a known prefix gets a reminder to /intake it; UTF-8, SHA-256 and a dated source name are not keys',
+    /run \/intake SHOP-53/.test(r.out) && !/UTF-8|SHA-256|CALL-2026/i.test(r.out),
+    r.out,
+  );
+  check('prompt hook: silent for /intake itself and for unrelated or empty prompts', ask('/intake SHOP-53').out === '' && ask('refactor the login flow').out === '' && ask('').out === '');
+  r = hook('hook-prompt.mjs', { session_id: 'req', cwd: base, prompt: '存款單' }, base);
+  check('prompt hook: a silent no-op where there is no requirements folder', r.code === 0 && r.out === '' && r.err === '', r.out + r.err);
+  // what would make a rule unfindable or ambiguous is reported, and the edit hook hands it straight back to Claude
+  const exportKeep = fs.readFileSync(exportFile, 'utf8');
+  const questionsKeep = fs.readFileSync(questionsFile, 'utf8');
+  fs.appendFileSync(exportFile, '- DS2 a second rule with an id in use · SHOP-52 · todo\n- EX2 a rule with no status · SHOP-52\n- EX3 waits for a question nobody asked · SHOP-52 · open Q99\n');
+  write('.solo/requirements/orphan.md', '# Orphan\n\n## Rules\n- OR1 a rule no prompt can find · call · todo\n');
+  write('.solo/requirements/notes.md', '# Meeting notes\nnot a feature file\n');
+  fs.writeFileSync(questionsFile, questionsKeep.replace(/^- (Q31 · .*)$/m, '- ~~$1~~ → drop it (2026-10-28, the cashier)'));
+  r = tool('requirements.mjs', []);
+  check(
+    'requirements check reports a reused id, a missing status, unknown and answered questions, and a feature file the index lacks',
+    r.code === 1 && /DS2 is used twice/.test(r.out) && /EX2: the line ends with its status/.test(r.out) && /Q99 is not in/.test(r.out) && /DS3: Q31 is answered/.test(r.out) && /orphan\.md is not in index\.md/.test(r.out) && !/notes\.md/.test(r.out),
+    r.out,
+  );
+  r = hook('hook-after-edit.mjs', { session_id: 'req', cwd: repo, tool_name: 'Edit', tool_input: { file_path: exportFile } });
+  check('editing a requirement file runs the check and hands the problems back to Claude (exit 2)', r.code === 2 && /solo requirements: fix these/.test(r.err) && /orphan\.md/.test(r.err), r.err || r.out);
+  fs.writeFileSync(exportFile, exportKeep);
+  fs.writeFileSync(questionsFile, questionsKeep);
+  fs.rmSync(path.join(repo, '.solo', 'requirements', 'orphan.md'));
+  r = hook('hook-after-edit.mjs', { session_id: 'req', cwd: repo, tool_name: 'Edit', tool_input: { file_path: questionsFile } });
+  check('a clean requirement edit passes silently, and the Stop hook does not chase it', r.code === 0 && r.err === '' && hook('hook-stop.mjs', { session_id: 'req', cwd: repo }).out === '', r.err);
+
   // ---------- hooks exactly as Claude Code runs them (exec form from kit/settings.json) ----------
   const kitSettings = JSON.parse(fs.readFileSync(path.join(KIT, 'settings.json'), 'utf8'));
   const runKitHook = (event, payload, startDir) => {
@@ -411,6 +463,8 @@ try {
   r = runKitHook('PostToolUse', { session_id: `${sid}-launcher`, cwd: sub, tool_name: 'Write', tool_input: { file_path: viaLauncher } }, sub);
   check('PostToolUse through the launcher formats the edited file', r.code === 0 && fs.readFileSync(viaLauncher, 'utf8') === 'export const l = 1;\n', r.err);
   fs.rmSync(viaLauncher);
+  r = runKitHook('UserPromptSubmit', { session_id: sid, cwd: sub, hook_event_name: 'UserPromptSubmit', prompt: '存款單的頁尾要改' }, sub);
+  check('UserPromptSubmit through the launcher names the feature file from a subfolder too', r.code === 0 && /deposit-slip\.md/.test(r.out), r.out || r.err);
   r = runKitHook('Stop', { session_id: 'no-kit-here', cwd: base }, base);
   check('launcher is a silent no-op where the kit is not installed', r.code === 0 && r.out === '' && r.err === '', r.err);
   // A session started through a junction or symlink: git reports the real path, Claude Code passes the one it started in.
@@ -615,6 +669,16 @@ try {
     ['product.md', 'architecture.md'].every((f) => /Not written yet/.test(fs.readFileSync(path.join(mine, '.solo', f), 'utf8')) && mineLocal.includes(`@.solo/${f}`) && wtNow.includes(`.solo/${f}`)),
     mineLocal.slice(0, 200),
   );
+  const mineHooks = JSON.parse(fs.readFileSync(path.join(mine, '.claude', 'settings.local.json'), 'utf8')).hooks;
+  check(
+    'requirements start empty: the index is imported by CLAUDE.local.md, questions.md exists, both go into worktrees, and the prompt hook is wired',
+    /## Features\s*$/.test(fs.readFileSync(path.join(mine, '.solo', 'requirements', 'index.md'), 'utf8')) &&
+      /^# Open questions/.test(fs.readFileSync(path.join(mine, '.solo', 'questions.md'), 'utf8')) &&
+      mineLocal.includes('@.solo/requirements/index.md') &&
+      ['.solo/requirements/**', '.solo/questions.md'].every((p) => wtNow.includes(p)) &&
+      JSON.stringify(mineHooks.UserPromptSubmit || []).includes('hook-prompt.mjs'),
+    JSON.stringify(Object.keys(mineHooks)) + mineLocal.slice(0, 200),
+  );
   // an older kit's CLAUDE.local.md: no imports, no triage or fit-check rules, plus a line of your own. The installer adds the
   // imports in place, never rewrites your lines, and offers the new Workflow as a suggestion to merge.
   // without --force, older kit files stay in place; say so, or a new CLAUDE.local.md sits next to last month's skills
@@ -630,24 +694,24 @@ try {
   fs.writeFileSync(specSkill, specNow);
   const localFile = path.join(mine, 'CLAUDE.local.md');
   const older = mineLocal
-    .replace(/^@\.solo\/(product|architecture)\.md\n/gm, '')
-    .replace(/^- Requirement changes during the work[\s\S]*?\n(?=- Done means)/m, '')
+    .replace(/^@\.solo\/(product\.md|architecture\.md|requirements\/index\.md)\n/gm, '')
+    .replace(/^- Requirements live in files[\s\S]*?\n(?=- Done means)/m, '')
     .replace('## Gotchas\n', '## Gotchas\n- my own rule\n');
   fs.writeFileSync(localFile, older);
   fs.writeFileSync(path.join(mine, '.solo', 'architecture.md'), '# Architecture\n- A1 MUST keep mine\n');
+  fs.writeFileSync(path.join(mine, '.solo', 'questions.md'), '# Open questions\n- Q1 · 2026-10-27 · mine · provisional: none · ask: me · affects: none\n');
   const upgrade = spawnSync(process.execPath, [INSTALL, mine, '--force'], { encoding: 'utf8', env });
   const upgraded = fs.readFileSync(localFile, 'utf8');
+  const newRules = ['Requirements live in files', 'Requirement changes during the work', 'Design misfit during the work'];
   check(
-    'an older CLAUDE.local.md gets the imports in place and the new Workflow as a suggestion, your lines kept',
+    'an older CLAUDE.local.md gets the imports in place and the new Workflow as a suggestion, your lines and questions kept',
     upgrade.status === 0 &&
-      (upgraded.match(/^@\.solo\/product\.md$/gm) || []).length === 1 &&
-      (upgraded.match(/^@\.solo\/architecture\.md$/gm) || []).length === 1 &&
+      ['product.md', 'architecture.md', 'requirements/index.md'].every((f) => (upgraded.match(new RegExp(`^@\\.solo/${f.replace('.', '\\.')}$`, 'gm')) || []).length === 1) &&
       upgraded.includes('- my own rule') &&
-      !upgraded.includes('Requirement changes during the work') &&
-      !upgraded.includes('Design misfit during the work') &&
-      ['Requirement changes during the work', 'Design misfit during the work'].every((rule) => fs.readFileSync(path.join(mine, '.solo', 'CLAUDE.local.suggested.md'), 'utf8').includes(rule)) &&
+      newRules.every((rule) => !upgraded.includes(rule) && fs.readFileSync(path.join(mine, '.solo', 'CLAUDE.local.suggested.md'), 'utf8').includes(rule)) &&
       /CLAUDE\.local\.suggested\.md/.test(upgrade.stdout) &&
       fs.readFileSync(path.join(mine, '.solo', 'architecture.md'), 'utf8').includes('A1 MUST keep mine') &&
+      fs.readFileSync(path.join(mine, '.solo', 'questions.md'), 'utf8').includes('Q1 · 2026-10-27 · mine') &&
       g(mine, 'status', '--porcelain') === '',
     upgrade.stdout.slice(-800) + upgraded.slice(0, 300),
   );
@@ -686,7 +750,7 @@ try {
   const merged = JSON.parse(fs.readFileSync(localSettings, 'utf8'));
   check(
     'reinstall replaces old kit hooks and keeps your own',
-    again.status === 0 && merged.hooks.Stop.length === 2 && merged.hooks.Stop.some((grp) => JSON.stringify(grp).includes('echo mine')) && merged.hooks.SessionStart.length === 1 && merged.hooks.PostToolUse.length === 1,
+    again.status === 0 && merged.hooks.Stop.length === 2 && merged.hooks.Stop.some((grp) => JSON.stringify(grp).includes('echo mine')) && merged.hooks.SessionStart.length === 1 && merged.hooks.PostToolUse.length === 1 && merged.hooks.UserPromptSubmit.length === 1,
     again.stderr || JSON.stringify(merged.hooks.Stop).slice(0, 300),
   );
   const droppedOldModel = !('model' in merged);

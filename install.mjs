@@ -12,15 +12,16 @@
 //                   (after adding ESLint, Prettier or a test runner; the old file is kept as a backup)
 //   --shared        treat the repo as shared even if you are its only recent committer
 //   --personal      treat the repo as yours alone (default when git history has a single author)
-//   --force         update kit-owned files (engine, skills, agents). Your config, rules, CLAUDE.local.md,
-//                   product.md, architecture.md and settings are never overwritten; .claude/settings.local.json
+//   --force         update kit-owned files (engine, skills, agents). Your config, rules, CLAUDE.local.md, product.md,
+//                   architecture.md, requirements, questions and settings are never overwritten; .claude/settings.local.json
 //                   is merged, and an older CLAUDE.local.md only gets the imports a newer kit needs.
 //   --dry-run       print what would happen, change nothing
 //
 // Where things go
 //   ~/.claude/skills, ~/.claude/agents     the kit's skills and subagents (personal, shared by all your projects)
 //   <repo>/.solo/                           engine, config, rules, ledger, decisions, product and architecture
-//                                           notes (imported by CLAUDE.local.md), task state
+//                                           notes and the requirements index (imported by CLAUDE.local.md),
+//                                           requirements per feature, open questions, task state
 //   <repo>/CLAUDE.local.md                  your private project instructions (Claude Code's standard personal file)
 //   <repo>/.claude/settings.local.json      hooks, model, permissions (Claude Code's standard personal settings file)
 // All repo paths are added to .git/info/exclude — git's per-clone ignore list, which is never committed.
@@ -393,7 +394,7 @@ function mergeSettings(existing, ours) {
   // everything else you or Claude Code added stays
   const isKitHook = (g) => {
     const t = JSON.stringify(g);
-    return t.includes('.solo') && /hook-(session-start|after-edit|stop)\.mjs/.test(t);
+    return t.includes('.solo') && /hook-(session-start|prompt|after-edit|stop)\.mjs/.test(t);
   };
   for (const [event, groups] of Object.entries(ours.hooks || {})) {
     res.hooks[event] = [...(res.hooks[event] || []).filter((g) => !isKitHook(g)), ...groups];
@@ -607,6 +608,10 @@ write(path.join(TARGET, '.solo', 'inbox.md'), fs.readFileSync(path.join(KIT, 'te
 // Both are imported by CLAUDE.local.md, so every session and every custom subagent starts with the product's rules
 // and the architecture's recipes. They start as two-line stubs that name the skill that writes them (/product, /architecture).
 for (const f of ['product.md', 'architecture.md']) write(path.join(TARGET, '.solo', f), fs.readFileSync(path.join(KIT, 'templates', f)), { overwrite: false });
+// Requirements: only the index is imported (one line per feature); the feature files, their sources and the open
+// questions are read when the prompt hook or a skill points to them, so a long list of rules costs no context.
+write(path.join(TARGET, '.solo', 'requirements', 'index.md'), fs.readFileSync(path.join(KIT, 'templates', 'requirements-index.md')), { overwrite: false });
+write(path.join(TARGET, '.solo', 'questions.md'), fs.readFileSync(path.join(KIT, 'templates', 'questions.md')), { overwrite: false });
 
 // 6) CLAUDE.local.md — Claude Code's standard personal instructions file; loads next to the team's CLAUDE.md
 const commands = detected.length
@@ -620,7 +625,7 @@ const topDirs = fs
   .join('\n');
 // A repo that relies on AGENTS.md stops loading it once a CLAUDE.local.md exists, unless we import it.
 const needsAgentsImport = fs.existsSync(path.join(TARGET, 'AGENTS.md')) && !fs.existsSync(path.join(TARGET, 'CLAUDE.md'));
-const KNOWLEDGE = ['@.solo/product.md', '@.solo/architecture.md'];
+const KNOWLEDGE = ['@.solo/product.md', '@.solo/architecture.md', '@.solo/requirements/index.md'];
 const imports = [...(needsAgentsImport ? ['@AGENTS.md'] : []), ...KNOWLEDGE, ...ruleImports];
 let localMd = fs
   .readFileSync(path.join(KIT, 'templates', 'CLAUDE.local.md'), 'utf8')
@@ -633,8 +638,8 @@ const sharedLine = (localMd.match(SHARED_LINE) || [''])[0];
 if (!effectiveShared) localMd = localMd.replace(SHARED_LINE, '');
 const localMdFile = path.join(TARGET, 'CLAUDE.local.md');
 const existingLocal = readText(localMdFile);
-// Present in the Workflow section since the kit added the fit check, the newest of its Workflow rules.
-const WORKFLOW_MARK = 'Design misfit during the work';
+// Present in the Workflow section since the kit added the requirements rule, the newest of its Workflow rules.
+const WORKFLOW_MARK = 'Requirements live in files';
 const mergeNote =
   'Ask Claude: "merge the Map, Workflow and Compact instructions sections of .solo/CLAUDE.local.suggested.md into CLAUDE.local.md and keep the lines I added" (or merge them by hand).';
 if (existingLocal !== null && !existingLocal.includes('/learn proposes additions, /refresh prunes')) {
@@ -671,7 +676,7 @@ if (existingLocal !== null && !existingLocal.includes('/learn proposes additions
   }
   if (!updated.includes(WORKFLOW_MARK)) {
     write(path.join(TARGET, '.solo', 'CLAUDE.local.suggested.md'), localMd, { overwrite: true });
-    notes.push(`Your CLAUDE.local.md predates the Workflow rules for reading code yourself, following architecture.md, handling requirement changes and the fit check before a patch. ${mergeNote}`);
+    notes.push(`Your CLAUDE.local.md predates the Workflow rules for reading code yourself, following architecture.md, keeping requirements in .solo/requirements/, handling requirement changes and the fit check before a patch. ${mergeNote}`);
   }
 }
 
@@ -685,7 +690,7 @@ else write(settingsFile, `${JSON.stringify(ours, null, 2)}\n`);
 // 8) worktrees: copy the private files into new `claude -w` worktrees
 const wtInclude = path.join(TARGET, '.worktreeinclude');
 let ownWorktreeInclude = false;
-const wtPatterns = ['.solo/engine/**', '.solo/rules/**', '.solo/checks/**', '.solo/baseline/**', '.solo/config.json', '.solo/ledger.json', '.solo/decisions.md', '.solo/inbox.md', '.solo/security.md', '.solo/product.md', '.solo/architecture.md', 'CLAUDE.local.md', '.claude/settings.local.json'];
+const wtPatterns = ['.solo/engine/**', '.solo/rules/**', '.solo/checks/**', '.solo/baseline/**', '.solo/config.json', '.solo/ledger.json', '.solo/decisions.md', '.solo/inbox.md', '.solo/security.md', '.solo/product.md', '.solo/architecture.md', '.solo/requirements/**', '.solo/questions.md', 'CLAUDE.local.md', '.claude/settings.local.json'];
 const wtText = readText(wtInclude);
 if (!atTop) {
   /* worktrees are created from the repo root; skip when installed into a subfolder */
@@ -753,5 +758,7 @@ Next:
   3. Sanity check: node .solo/engine/check.mjs --stage full
   4. Open ${posix(TARGET)} in VS Code (the repo root is simplest) or run claude there.
      Existing code: /architecture once (rules, recipes, reference files), then /clear. A project of your own: /product.
-  5. Then, for each task: /spec <task>
+  5. Requirements (a Jira card, a document, notes from a call): /intake <key, file or pasted text> keeps them in
+     .solo/requirements/, one file per feature, so they survive /clear.
+  6. Then, for each task: /spec <task>
 `);

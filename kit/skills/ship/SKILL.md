@@ -1,6 +1,6 @@
 ---
 name: ship
-description: 任務收尾（每個任務一次）：完整檢查 → test guard → 還沒 review 的改動 → 針對專案的安全審查（/secure）→ 比對架構決策與 architecture.md → 驗收對照 → 交付。共用 repo 預設只準備 commit 計畫與 PR 說明，不動 git
+description: 任務收尾（每個任務一次）：完整檢查 → test guard → 還沒 review 的改動 → 針對專案的安全審查（/secure）→ 比對架構決策與 architecture.md → 驗收對照 → 更新需求規則的狀態 → 交付。共用 repo 預設只準備 commit 計畫與 PR 說明，不動 git
 argument-hint: "[manual|commit|pr|direct]"
 disable-model-invocation: true
 effort: medium
@@ -9,6 +9,7 @@ allowed-tools:
   - Bash(node .solo/engine/test-guard.mjs *)
   - Bash(node .solo/engine/patch-guard.mjs *)
   - Bash(node .solo/engine/snap.mjs *)
+  - Bash(node .solo/engine/requirements.mjs)
 metadata:
   kit: solo-ai-team
 ---
@@ -33,9 +34,10 @@ Ship the active task. Mode: "$ARGUMENTS" (empty → `ship.mode` in `.solo/config
    - Patches: the patch guard result from step 5 and the Known deviations lines this task added or removed.
    - PR description: Why (from the spec) · What changed (including the spec's Change log) · How verified (check lines, screenshots, device tests) · Test changes · Review and security findings fixed · Risk and rollback.
    - Metrics, one line: `Started <the spec's Started> · shipped <now> · <n> phases · <n> review findings fixed · <n> security findings confirmed · <n> deviations added · <n> removed`.
-8. Deliver by mode:
+8. Requirements: each rule the spec cites whose acceptance line is proven → `done (<slug>)` in its feature file, with the files that implement it added to the file's `Code:` line. A business rule settled during the task (an `in scope` line in the Change log, a review finding that changed behavior) becomes a rule or a Change log line there too. Then run `node .solo/engine/requirements.mjs`.
+9. Deliver by mode:
    - `manual` (the default in shared repos): run no git command that writes — no add, commit, branch, push or PR. Print the commit plan, point to ship.md, and stop. I commit and push myself.
    - `commit`: commit whatever is still uncommitted, following the plan and staging exactly each commit's files (`git add -- <files>`). Do not push.
    - `pr`: as `commit`, then `git push -u origin HEAD` and `gh pr create` with the PR description (no `gh` → print the compare URL).
    - `direct`: as `commit`, then push the current branch.
-9. End with one summary line and: "Next: /learn".
+10. End with one summary line and: "Next: /learn".

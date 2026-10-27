@@ -17,7 +17,7 @@
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # 應該顯示 103/103 passed
+node selftest.mjs              # 應該顯示 115/115 passed
 node install.mjs --user-only   # skills、子代理、狀態列、個人 CLAUDE.md → ~/.claude
 ```
 
@@ -115,6 +115,9 @@ L（跨模組，或超過一天）
   /product       產品規則（P1…）：誰在用、核心流程、不做的事
   /architecture  架構規則（A1…）、每種改動的標準做法和參考檔案
   每個任務的 /spec、/phase、/ship 都會對照這兩份
+
+需求（來了就收）
+  /intake        Jira 卡、文件、照片或電話 → .solo/requirements/，一個功能一份檔案
 ```
 
 除了 phase 計畫之外，你只在兩個地方核准：M/L 任務的任務卡，以及需要新架構做法的時候（新的做法、新的依賴、結構調整、違反規則的補丁）。要改驗收條件時，Claude 也會先問你。/spec 會在規劃前先做「架構影響」：每種改動照哪個標準做法、參考哪個檔案。architecture.md 還沒寫的時候，它會拿最接近的既有功能當參考檔案，並提議把這個做法加進去。
@@ -122,6 +125,30 @@ L（跨模組，或超過一天）
 每個 `/phase`：只寫這個 phase 的測試 → 實作（加補丁前先做 fit check）→ 檢查 → 這個 phase 的 diff 大或有風險時才 code review → commit → 在 plan.md 標記完成。`/ship` 在最後一個 phase 之後跑一次：完整檢查、test guard、`/secure`（整個分支的安全審查）、比對架構決策和這個分支新增的補丁、寫 `ship.md`。
 
 完整的例子（每一步由誰做、用哪個模型、你要看什麼）見 [ARCHITECTURE §3](ARCHITECTURE.zh-TW.md)。
+
+### 需求：一個功能一份檔案
+
+從 Jira 卡、文件、照片或電話來的需求，要放在 `.solo/requirements/`，不能只留在對話裡：`/clear` 之後，對話就沒了。
+
+- **收進一份來源**：`/intake <Jira 卡號、檔案或貼上的內容>`。它會把來源原樣存進 `sources/`，跟同一張卡的上一版比對，把每一點寫成該功能檔裡的一條規則（新功能會建立檔案和索引行），不確定的地方記進 `.solo/questions.md`，並列出受影響的已完成規則和任務。通常不用自己打：你帶來新需求時，Claude 會自己啟動它；提到它還沒有快照的卡號時，prompt hook 也會提醒它。你順口說出的決定（「出納確認了：頁尾要印經辦人姓名」），會在同一輪就寫進功能檔。
+- **功能檔長這樣**：
+  ```
+  # 存款單
+  Code: src/Vouchers/DepositSlipBuilder.cs
+
+  ## Rules
+  - DS1 一次匯出一個 Excel 檔，每家銀行一個工作表 · PROJ-48 · done (deposit-slip)
+  - DS2 每頁 25 筆 · PROJ-52 · todo
+  - DS3 存款日期留空 · PROJ-48 · open Q31
+
+  ## Change log
+  - 2026-10-27 · PROJ-52 · DS2 每頁 36 → 25 筆 · DS2
+  ```
+  狀態說明程式做到了沒：`done (<任務>)`、`todo (<任務>)`，或在 `.solo/questions.md` 的那個問題還沒回答前標成 `open Q<n>`。
+- **怎麼送到 Claude 手上**：每個 session 只載入 `index.md`（一個功能一行，附上大家實際用的稱呼）。prompt 提到某個功能的關鍵字、或它的規則引用的卡號時，prompt hook 會告訴 Claude 該讀哪個檔案，規則到這時才載入。`/spec` 會先讀需求涉及的功能檔，把新增或改變的規則寫進功能檔，再寫任務卡，驗收條件會標出規則編號；`/ship` 把已證明的規則標成 done。
+- **每次編輯都會檢查**：索引裡沒有的功能檔、沒有關鍵字的索引行、重複的編號、沒有狀態的規則，或問題已經回答、規則卻還標著 `open`，都會立刻交回給 Claude。你也可以自己跑同樣的檢查：`node .solo/engine/requirements.mjs`。
+- **既有專案**：從正在做的功能開始。對它們來源的那張卡跑 `/intake`，或對舊的任務卡跑（`/intake .solo/tasks/<slug>/spec.md`，並說明這個任務已經出貨，規則就會從 `done` 開始）。
+- **hook 找不找得到，看關鍵字**：你提到某個功能、Claude 卻沒找到時，把你用的那個詞加進該功能的索引行。
 
 ### 做到一半要加或改需求
 
@@ -131,7 +158,7 @@ L（跨模組，或超過一天）
 2. **會改變範圍或驗收條件**：Claude 先在任務卡的 Change log 記一行，修改受影響的驗收條件和對應的測試，再重排還沒開始的 phase。目前的 phase 會先做完、commit，除非新需求讓它白做。
 3. **其實是一個新功能**：Claude 把它記進 `.solo/inbox.md`，之後再用 `/spec` 處理，不打斷目前的 phase。
 
-Claude 不能自己修改驗收條件，只能提議、等你同意。改到產品規則時，也會一起更新 `product.md` 和 `decisions.md`。新 session 會自動帶入 Change log，所以 `/clear` 之後也不會忘記。
+Claude 不能自己修改驗收條件，只能提議、等你同意。需求變更時，也會一起更新 `.solo/requirements/` 裡的那條規則，並在 Change log 記一行；改到全產品層級的規則時，還會更新 `product.md` 和 `decisions.md`。新 session 會自動帶入 Change log，所以 `/clear` 之後也不會忘記。
 
 ### 改動放不進現有結構時
 
@@ -150,7 +177,8 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 | 個人專案剛開始，或產品規則改了 | `/product [重點]` | 用訪談建立或更新 `.solo/product.md` |
 | 剛接手一個既有專案，或想知道架構好不好 | `/architecture` | 主 session 讀完整個專案，寫出規則、標準做法和參考檔案，列出問題和可以改成機械檢查的規則；做完先 `/clear` |
 | 想確認目前的改動有沒有偏離架構 | `/architecture check [base]` | 只比對改動和 `architecture.md`，列出違規、需要決定的新做法和過時的規則 |
-| 要做新功能或修改需求 | `/spec <需求>` | 寫出任務卡和有編號、可以機械檢查的驗收條件，對照產品規則和標準做法；L 任務或需求模糊時，逐題訪談你；M/L 任務要你核准 |
+| Jira 卡、文件、照片，或電話裡做的決定進來時 | `/intake <卡號、檔案或內容>`（或直接跟 Claude 說） | 原樣儲存來源、跟上一版比對，更新該功能的規則和 `.solo/questions.md`，並列出受影響的已完成規則和任務 |
+| 要做新功能或修改需求 | `/spec <需求>` | 寫出任務卡和有編號、可以機械檢查的驗收條件，對照產品規則、該功能的需求規則和標準做法；新增或改變的規則先寫進功能檔，驗收條件標出規則編號；L 任務或需求模糊時，逐題訪談你；M/L 任務要你核准 |
 | 做到一半要加或改需求 | 直接跟 Claude 說 | Claude 先分級（見 §4）：範圍內直接做；改到驗收條件先更新任務卡的 Change log 和測試；新功能記進 inbox |
 | 改動放不進現有結構（想加 special case、flag 參數或 `as any`） | 直接跟 Claude 說 | Claude 先做 fit check（見 §4）：列出搜尋結果，再照擁有者的位置寫、先提議結構調整的 phase，或保留補丁並在 Known deviations 登記一行 |
 | 不確定下一件做什麼 | `/spec`（不帶需求） | 從 `.solo/inbox.md` 挑三件事建議你 |
@@ -163,7 +191,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 | 想提早做安全審查 | `/secure [重點]` | 對照 `.solo/security.md` 仔細審整個分支；第一次會和你一起建立這份威脅模型 |
 | 要 Claude 代為 commit 或開 PR | `/ship commit` 或 `/ship pr` | 每次 commit 和 push 之前都會先問你 |
 | 任務結束 | `/learn` | 記錄這次的教訓；同一個錯誤（pattern）第三次出現時，改成機械檢查 |
-| context 超過 60%，或要離開一小時以上 | `/handoff`，再 `/clear` | 進度寫進檔案，新 session 自動接上 |
+| context 超過 60%，或要離開一小時以上 | `/handoff`，再 `/clear` | 先把這個 session 確定的需求寫下來，再把進度寫進檔案，新 session 自動接上 |
 | 想比較幾種做法 | `/proto <想法>` | 做 2 到 3 個丟棄式原型；選定方向後再走 `/spec` |
 | 長時間的機械式工作（例如 migration） | `/goal <條件>` | Claude Code 內建；條件要寫明完成標準和最多幾輪 |
 | 想自己寫程式、學新東西 | 對 Claude 說「教我」 | Claude 引導你寫，不直接給答案 |
@@ -182,7 +210,9 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 - 失敗的原因只有依賴壞掉（例如 `node_modules` 沒裝好）時，不會擋 Claude，而是直接告訴你要執行哪個還原指令。
 - Claude 發現和任務無關的問題時，會記進 `.solo/inbox.md`，不會當場處理。
 - 開新 session、`/clear` 或 compact 之後，目前的任務卡（含 Change log）、目前的 phase 和進度會自動載入。
-- 每個 session 和每個自訂子代理都會載入 `.solo/product.md` 和 `.solo/architecture.md`（由 `CLAUDE.local.md` 匯入）；內建的 `/code-review` 也會看到它們。還沒寫的時候，它們只有兩行，提示你用哪個指令建立。
+- prompt 提到某個有需求檔的功能時（出現它的關鍵字，或它的規則引用的卡號），Claude 會被告知回答前該讀哪個檔案；規則本身不會被載入。還沒有快照的卡號，會提醒你 `/intake`。
+- Claude 編輯 `.solo/requirements/` 或 `.solo/questions.md` 時會立刻檢查，有問題就直接交回給 Claude。
+- 每個 session 和每個自訂子代理都會載入 `.solo/product.md`、`.solo/architecture.md` 和需求索引 `.solo/requirements/index.md`（由 `CLAUDE.local.md` 匯入）；內建的 `/code-review` 也會看到它們。`product.md` 和 `architecture.md` 還沒寫的時候，它們只有兩行，提示你用哪個指令建立。
 - 狀態列一直顯示：`Opus · ctx 34% · 5h 23% (resets 14:00) · 7d 41% · main* · task:login-form`。
 
 ## 7. 額度與中斷
@@ -197,9 +227,9 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 
 | 位置 | 內容 | 誰看得到 |
 |---|---|---|
-| `~/.claude/skills/`、`~/.claude/agents/` | 15 個 skill、4 個子代理 | 只有你；不在任何 repo 裡 |
+| `~/.claude/skills/`、`~/.claude/agents/` | 16 個 skill、4 個子代理 | 只有你；不在任何 repo 裡 |
 | `~/.claude/CLAUDE.md`、`~/.claude/solo-statusline.mjs` | 個人偏好、額度狀態列 | 只有你 |
-| `<repo>/.solo/` | engine、`config.json`、`rules/`、`ledger.json`、`decisions.md`、`inbox.md`、`product.md`（產品規則）、`architecture.md`（架構規則與標準做法）、`architecture-review-*.md`（健檢報告）、`security.md`（威脅模型）、任務狀態、log、baseline | 只有你（被 `.git/info/exclude` 排除） |
+| `<repo>/.solo/` | engine、`config.json`、`rules/`、`ledger.json`、`decisions.md`、`inbox.md`、`product.md`（產品規則）、`architecture.md`（架構規則與標準做法）、`requirements/`（索引、一個功能一份檔案、`sources/`）、`questions.md`（待確認的需求問題）、`architecture-review-*.md`（健檢報告）、`security.md`（威脅模型）、任務狀態、log、baseline | 只有你（被 `.git/info/exclude` 排除） |
 | `<repo>/CLAUDE.local.md` | 你對這個專案的指令 | 只有你（Claude Code 官方的個人檔名，同樣被排除） |
 | `<repo>/.claude/settings.local.json` | hooks、模型、權限 | 只有你（Claude Code 官方的個人設定檔，同樣被排除） |
 | `<repo>/.worktreeinclude` | 讓 `claude -w` 的 worktree 也拿到上面這些私有檔案 | 只有你（被排除；團隊已有這個檔案時不會建立） |
@@ -207,7 +237,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 | `<repo>/.git/info/exclude` | 上面這些路徑的排除規則（附加一段 `# solo-ai-team`） | 只有你（在 `.git/` 裡，git 從不 commit 或 push 它） |
 
 - 團隊之後如果 commit 了自己的 `CLAUDE.md`、`.claude/settings.json` 或 `.claude/skills/`，你照常 pull 不會衝突，兩邊的設定同時生效。
-- 代價：私有檔案不在 git 裡，沒有版本紀錄，也不會跟著你換電腦或重新 clone。`CLAUDE.local.md`、`.solo/product.md`、`.solo/architecture.md`、`.solo/decisions.md`、`.solo/ledger.json` 累積了內容之後，偶爾自己備份一份。
+- 代價：私有檔案不在 git 裡，沒有版本紀錄，也不會跟著你換電腦或重新 clone。`CLAUDE.local.md`、`.solo/product.md`、`.solo/architecture.md`、`.solo/requirements/`、`.solo/questions.md`、`.solo/decisions.md`、`.solo/ledger.json` 累積了內容之後，偶爾自己備份一份。
 - git 把被 ignore 的檔案視為可以覆蓋：萬一隊友 commit 了同名的 `CLAUDE.local.md` 或 `.claude/settings.local.json`，你 `git pull` 時 git 會直接用他的版本蓋掉你的，不會提示。所以每次開 session 時，套件都會把這兩個檔案備份到 `.solo/backup/`；發現它們變成被追蹤的檔案時，會請 Claude 在第一句話告訴你，並且不再修改它們。
 - Claude 在你要求下改的程式碼（功能、修 bug、測試）當然會留在工作目錄裡，這是工作本身；它們會出現在 `git status`，要不要 commit 由你決定。
 
@@ -296,6 +326,6 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 
 ## 13. 移除
 
-**專案層**：刪掉 repo 裡的 `.solo/`、`CLAUDE.local.md`、`.worktreeinclude`（檔案開頭有 `solo-ai-team` 註記的才是套件建立的），以及 `proto.dir` 資料夾（如果用過 `/proto`）。`.claude/settings.local.json` 裡如果還有你自己的權限設定，只刪掉指向 `.solo/engine/` 的三個 hook；整個檔案都是套件寫的話就直接刪掉。最後把 `.git/info/exclude` 裡 `# solo-ai-team` 那一段刪掉。這些都不會影響團隊的 repo。
+**專案層**：刪掉 repo 裡的 `.solo/`、`CLAUDE.local.md`、`.worktreeinclude`（檔案開頭有 `solo-ai-team` 註記的才是套件建立的），以及 `proto.dir` 資料夾（如果用過 `/proto`）。`.claude/settings.local.json` 裡如果還有你自己的權限設定，只刪掉指向 `.solo/engine/` 的四個 hook；整個檔案都是套件寫的話就直接刪掉。最後把 `.git/info/exclude` 裡 `# solo-ai-team` 那一段刪掉。這些都不會影響團隊的 repo。
 
-**個人層**：刪掉 `~/.claude/skills/` 裡的 15 個 skill 資料夾、`~/.claude/agents/` 裡的 4 個檔案和 `~/.claude/solo-statusline.mjs`，再從 `~/.claude/settings.json` 移除 `statusLine`。
+**個人層**：刪掉 `~/.claude/skills/` 裡的 16 個 skill 資料夾、`~/.claude/agents/` 裡的 4 個檔案和 `~/.claude/solo-statusline.mjs`，再從 `~/.claude/settings.json` 移除 `statusLine`。
