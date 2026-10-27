@@ -332,10 +332,10 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 
 | 專案類型 | 安裝程式偵測到的設定 | 你要補的事 |
 |---|---|---|
-| Angular 17 以上（實測 22） | stop：eslint（有裝才跑）、`ngc -p tsconfig.app.json --noEmit`（TypeScript 加 template 型別檢查）；full：lint、`ng test`（`angular.json` 有 test target 才跑）、`ng build`；`rules/angular.md` | 沒有 ESLint 或測試框架時安裝程式會提醒；UI 專案可開 token-guard；裝 Playwright 後可用 snap 截圖 |
+| Angular 17 以上（實測 22） | stop：eslint（有裝才跑）、`ngc -p tsconfig.app.json --noEmit`（TypeScript 加 template 型別檢查），再跑改動檔案旁的 spec（`ng test --include`，只有一個專案有 test target 時才加）；full：lint、`ng test`（`angular.json` 有 test target 才跑）、`ng build`；`rules/angular.md` | 沒有 ESLint 或測試框架時安裝程式會提醒；UI 專案可開 token-guard；裝 Playwright 後可用 snap 截圖 |
 | Angular 17 以下 | legacy 規則檔；Karma 加上 ChromeHeadless | 先執行 `--update-baseline` |
 | React（Vite） | stop 階段用 `vitest related` 只跑相關測試 | 依專案補 `ui.routes` |
-| ASP.NET Core | stop：改到 `.cs` 才跑 `dotnet build`；full：`dotnet test` | 有 CSharpier 的話可以加進 `format` |
+| ASP.NET Core | stop：改到 `.cs` 才跑 `dotnet build`，通過後只對會用到改動專案的測試專案跑 `dotnet test`（直接引用或經過其他專案都算；測試專案用到 Testcontainers 時，Stop 不跑測試）；full：`dotnet test` | 有 CSharpier 的話可以加進 `format` |
 | Python | 偵測到 ruff 和 pytest 才加入 | 依專案調整 |
 | 沒有測試的舊系統（例如 Classic ASP） | 產生空的 stack，hook 只追蹤編輯 | 在 `full` 加上 smoke 指令；先補 characterization test；spec、handoff、learn 照常使用 |
 | 一個 repo 裡有多個前後端 | 每個資料夾各自成為一個 stack；每個檔案只歸屬最內層的 stack | 確認 `.solo/config.json` 的 `root` |
@@ -343,7 +343,7 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 ## 13. 已知限制與取捨
 
 - **Stop hook 會讓每一輪多等幾秒到幾十秒。** 換到的是少一輪「人工發現錯誤、再請 Claude 修正」的來回。
-- **Angular 的測試只在 full 階段跑。** `ng test` 沒有「只跑相關測試」的模式，所以 Stop 階段只跑 lint 和 typecheck。typecheck 用 `ngc` 而不是 `tsc`，因為只有 `ngc` 會檢查 template；代價是比較慢（見 §15）。嫌慢的話，可以在 `.solo/config.json` 換回 `tsc --noEmit -p tsconfig.app.json`，但 template 錯誤就要等到 `ng build` 才會被發現。
+- **Stop 階段只跑改動旁邊的測試。** Angular 的 `ng test` 沒有像 `vitest related` 那樣沿著 import 找測試的模式，所以 Stop 階段用 `--include` 只跑和改動檔案同名的 spec；import 它的檔案的 spec，要到 full 階段才會跑。.NET 以專案為單位：會用到改動專案的測試專案整個跑。測試專案用到 Testcontainers 的 repo，Stop 階段不跑測試：這種測試需要 Docker，而且每次執行都會重新啟動容器，等於每一輪都要等整套整合測試跑完；如果還是想每一輪都跑，安裝訊息裡有要加的步驟。typecheck 用 `ngc` 而不是 `tsc`，因為只有 `ngc` 會檢查 template；代價是比較慢（見 §15）。嫌慢的話，可以在 `.solo/config.json` 換回 `tsc --noEmit -p tsconfig.app.json`，但 template 錯誤就要等到 `ng build` 才會被發現。Karma 每次都要啟動瀏覽器：如果 PASS 訊息顯示 `angular/tests` 每輪都很慢，就把它加進 `disabledSteps`，或改用 unit-test builder（Vitest）。
 - **baseline 比對是啟發式的。** 它以錯誤訊息的文字為 key，所以同一個檔案裡訊息完全相同的新錯誤，會被當成舊錯誤。
 - **Bash 權限規則是文字比對，不是安全邊界**（見 §8）。
 - **換行必須是 LF。** 安裝程式用以 `\n` 錨定的 regex 解析模板。git clone 由 `.gitattributes` 保證 LF；用其他方式複製、被轉成 CRLF 的檔案，會讓規則模板的 front matter 剝不乾淨。
@@ -351,7 +351,7 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 - **phase 迴圈和 `/secure` 還沒在真實任務上量過。** 它們是從一個真實專案的紀錄推出來的（見 §17），效果要看 `/ship` 的量測紀錄和 `/retro`。
 - **patch guard 是 regex。** 它只抓得到一行就看得出來的補丁：套件自己的清單（suppression、空的 catch、workaround 註解），以及專案架構規則宣告的 pattern。沒有規則描述的 special case、flag 參數、幾乎照抄的函式沒有這種標記，只能靠 fit check（§19）和 review。
 - **小 phase 不會經過 code review。** 改動低於 `review.minLines`、也沒碰到高風險路徑的 phase，不經 code review 就直接 commit；`/ship` 只審還沒 commit 的改動，所以一個由很多小 phase 組成的任務，可能完全沒經過新 context 的 review；`/phase` 和 `/ship` 的架構比對，是寫程式的同一個 session 在審自己。regex 抓不到的語意補丁，正是要靠這種 review 才抓得到。把門檻改成「上次 review 之後累計的行數」、而不是每個 phase 各算，可以補上這個缺口；目前還沒做。
-- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。macOS 沒跑過。
+- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過，2026-10-23 加入相關測試後的 102 項在 macOS（Node 26）上通過；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。macOS 只跑過 selftest，以及 Stop 階段相關測試的人工檢查。
 - **能省多少額度，目前沒有量化數據。** 請用 `/usage` 的 attribution 和 statusline 自己量。
 - **Claude Code 變化很快。** 套件用到的功能多在 v2.1.2xx 之後才有，安裝前先 `claude update`。
 - **Anthropic 公布的數字**（80% 的合併程式碼、每人 8 倍的合併量、200% 的產出成長）多數是自我報告，而且以行數計算。這個架構不追求這些數字，也不用程式碼行數當指標。

@@ -17,7 +17,7 @@
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # 應該顯示 89/89 passed
+node selftest.mjs              # 應該顯示 102/102 passed
 node install.mjs --user-only   # skills、子代理、狀態列、個人 CLAUDE.md → ~/.claude
 ```
 
@@ -274,7 +274,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 | `shared` | `true` 表示共用 repo（見 §9）；安裝時自動偵測 |
 | `stacks[]` | 每個專案區塊一組設定：`name`、`root`（相對 repo 根目錄）、`files`（glob，相對 root） |
 | `stacks[].format` | 每次編輯後對該檔案執行的格式化指令，`{file}` 會換成檔案路徑；`null` 表示關閉 |
-| `stacks[].stop[]` | Stop hook 執行的快速檢查：`{ name, run, only?, timeoutSec?, baseline? }`；`{files}` 會換成這一輪改過的檔案 |
+| `stacks[].stop[]` | Stop hook 執行的快速檢查：`{ name, run, only?, timeoutSec?, baseline?, related?, relativeTo?, after?, each? }`；`{files}` 會換成這一輪改過的檔案，`{files:--include}` 會在每個檔案前面加上這個參數。`related` 把檔案換成對應的測試：`spec`（每個檔案旁的 spec）或 `dotnet`（會用到改動專案的測試專案）；`relativeTo` 讓路徑從子資料夾算起（Angular 專案的 sourceRoot）；`after` 在指定的步驟失敗時跳過這一步；`each` 對每個檔案各跑一次指令（`{file}`） |
 | `stacks[].full[]` | `/check` 和 `/ship` 執行的完整檢查 |
 | `limits` | `outputLines`（交給 Claude 的錯誤行數上限，預設 30）、`stopRetries`（Stop hook 最多擋幾輪，預設 3）、各類 timeout |
 | `review` | `minLines`（改動達到這個行數就要 review，預設 300）、`splitLines`（達到就建議拆 PR，預設 400）、`alwaysPaths`（碰到就一定 review 的路徑）、`ignore`（不計入行數的檔案，例如 lockfile） |

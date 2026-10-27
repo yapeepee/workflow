@@ -437,6 +437,96 @@ try {
   r = tool('check.mjs', ['--stage', 'stop', '--files', 'app/src/fresh.ts']);
   check('baseline: new issue fails with its original line', r.code === 1 && /fresh\.ts:1:1 error/.test(r.out), r.out);
 
+  // ---------- related tests: the Stop stage runs the tests that belong to this turn's files ----------
+  const chk = await import(pathToFileURL(path.join(solo, 'check.mjs')).href);
+  const perFlag = lib.expand('ng test {files:--include}', ['a.spec.ts', 'b c.spec.ts']);
+  const dollar = lib.expand('x {files}', ['a$&b.ts']);
+  check('{files:--include} passes one path per flag, and a $& in a file name stays as written', perFlag === 'ng test --include "a.spec.ts" --include "b c.spec.ts"' && dollar === 'x "a$&b.ts"', `${perFlag} | ${dollar}`);
+  write('tools/exit.cjs', 'process.exit(Number(process.argv[2] || 0));\n');
+  for (const f of ['total.ts', 'total.spec.ts', 'view.html', 'view.spec.ts', 'plain.ts']) write(`app/src/rel/${f}`, 'export const r = 1;\n');
+  const specCfg = (extra = {}, typecheckExit = 0) => ({
+    ...lib.loadConfig(repo),
+    stacks: [
+      {
+        name: 'web',
+        root: 'app',
+        files: ['**/*.{ts,html}'],
+        stop: [
+          { name: 'typecheck', run: `node ../tools/exit.cjs ${typecheckExit}` },
+          { name: 'tests', run: 'node ../tools/exit.cjs 0 {files:--include}', only: ['**/*.{ts,html}'], related: 'spec', after: 'typecheck', ...extra },
+        ],
+      },
+    ],
+  });
+  const testsStep = (cfg, files) => chk.runStage({ root: repo, cfg, stage: 'stop', files }).results.find((x) => x.step === 'tests') || {};
+  let rel = testsStep(specCfg(), ['app/src/rel/total.ts', 'app/src/rel/view.html', 'app/src/rel/plain.ts']);
+  check(
+    'related tests: each changed file runs the spec next to it (a.ts or a.html → a.spec.ts), one --include per spec',
+    rel.status === 'pass' && / --include "src\/rel\/total\.spec\.ts" --include "src\/rel\/view\.spec\.ts"$/.test(rel.cmd || ''),
+    rel.cmd || JSON.stringify(rel),
+  );
+  rel = testsStep(specCfg(), ['app/src/rel/plain.ts']);
+  check('related tests: a change with no spec next to it skips the step', rel.status === 'skip' && rel.note === 'no related tests', JSON.stringify(rel));
+  rel = testsStep(specCfg({ relativeTo: 'src' }), ['app/src/rel/total.ts']);
+  check("related tests: spec paths relative to a project folder (an Angular project's sourceRoot)", / --include "rel\/total\.spec\.ts"$/.test(rel.cmd || ''), rel.cmd || JSON.stringify(rel));
+  rel = testsStep(specCfg({}, 1), ['app/src/rel/total.ts']);
+  check('a step with after: <step> is skipped once that step failed, so the same errors are not reported twice', rel.status === 'skip' && rel.note === 'typecheck failed', JSON.stringify(rel));
+  write('dn/src/Core/Core.csproj', '<Project Sdk="Microsoft.NET.Sdk" />\n');
+  write('dn/src/Core/Price.cs', 'class Price {}\n');
+  write('dn/src/Api/Api.csproj', '<Project Sdk="Microsoft.NET.Sdk.Web"><ItemGroup><ProjectReference Include="..\\Core\\Core.csproj" /></ItemGroup></Project>\n');
+  write('dn/tests/Api.Tests/Api.Tests.csproj', '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="..\\..\\src\\Api\\Api.csproj" /></ItemGroup></Project>\n');
+  write('dn/tests/Other.Tests/Other.Tests.csproj', '<Project Sdk="Microsoft.NET.Sdk" />\n');
+  write('dn/tests/Other.Tests/OtherTests.cs', 'class OtherTests {}\n');
+  const dnCfg = {
+    ...lib.loadConfig(repo),
+    stacks: [
+      {
+        name: 'dn',
+        root: 'dn',
+        files: ['**/*.{cs,csproj}'],
+        stop: [
+          { name: 'build', run: 'node ../tools/exit.cjs 0' },
+          { name: 'tests', run: 'node ../tools/exit.cjs 0 {file}', only: ['**/*.{cs,csproj}'], related: 'dotnet', each: true, after: 'build' },
+        ],
+      },
+    ],
+  };
+  rel = testsStep(dnCfg, ['dn/src/Core/Price.cs']);
+  check(
+    'related .NET tests: a library change runs the test projects that reach it through other projects (backslash references), not the rest',
+    rel.status === 'pass' && rel.cmd === 'node ../tools/exit.cjs 0 "tests/Api.Tests/Api.Tests.csproj"',
+    rel.cmd || JSON.stringify(rel),
+  );
+  rel = testsStep(dnCfg, ['dn/src/Core/Price.cs', 'dn/tests/Other.Tests/OtherTests.cs']);
+  check(
+    'related .NET tests: one dotnet test per test project, and a changed test project runs itself',
+    rel.cmd === 'node ../tools/exit.cjs 0 "tests/Api.Tests/Api.Tests.csproj" && node ../tools/exit.cjs 0 "tests/Other.Tests/Other.Tests.csproj"',
+    rel.cmd || JSON.stringify(rel),
+  );
+  fs.rmSync(path.join(repo, 'app', 'src', 'rel'), { recursive: true, force: true });
+  fs.rmSync(path.join(repo, 'dn'), { recursive: true, force: true });
+  const ngFail = [
+    '❯ Building...',
+    '✔ Building...',
+    'Initial chunk files  | Names             |  Raw size',
+    'spec-app-app.js      | spec-app-app      |  47.41 kB |',
+    '                     | Initial total     |  53.73 kB',
+    'Application bundle generation complete. [1.358 seconds] - 2026-10-23T04:12:12.007Z',
+    ' FAIL  |demo| src/app/app.spec.ts > App > should render title',
+    "AssertionError: expected 'Hello, demo' to contain 'Hello, nobody'",
+    ' ❯ src/app/app.spec.ts:21:55',
+  ].join('\n');
+  const ngShown = lib.summarize(ngFail, 30);
+  check(
+    "the Angular CLI's bundle table never reaches Claude, the failing assertion does",
+    !/Building|chunk files|spec-app-app\.js|Initial total|bundle generation/.test(ngShown) && /AssertionError/.test(ngShown) && /app\.spec\.ts:21:55/.test(ngShown),
+    ngShown,
+  );
+  check(
+    'an unreachable NuGet feed is an environment failure, not a code problem',
+    chk.isEnvFailure('Shop.sln : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json.') && !chk.isEnvFailure('Price.cs(3,5): error CS0029: Cannot implicitly convert type'),
+  );
+
   // ---------- review gate, ledger, statusline ----------
   r = tool('check.mjs', ['--review-gate']);
   check('review gate answers, and names its base either way', /^REVIEW (REQUIRED|OPTIONAL)/m.test(r.out) && / vs [0-9a-f]{7,}/.test(r.out), r.out);
@@ -705,6 +795,65 @@ try {
     '--shared --reconfigure switches to shared mode and stays out of git',
     reInst.status === 0 && ownCfg().shared === true && ownCfg().ship.mode === 'manual' && /This is a shared repo/.test(ownLocal()) && g(own, 'status', '--porcelain') === '',
     reInst.stderr || reInst.stdout.slice(-500),
+  );
+
+  // the Stop stage runs related tests on Angular and .NET as well (it used to run only lint and typecheck, or the build)
+  const ngRepo = (name, angularJson) => {
+    const dir = path.join(base, name);
+    fs.mkdirSync(dir, { recursive: true });
+    g(dir, 'init', '-q');
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'shop', devDependencies: { '@angular/core': '21', '@angular/compiler-cli': '21', typescript: '5', eslint: '9', karma: '6' } }));
+    fs.writeFileSync(path.join(dir, 'angular.json'), JSON.stringify(angularJson));
+    fs.writeFileSync(path.join(dir, 'tsconfig.app.json'), '{}');
+    g(dir, 'add', '-A');
+    g(dir, 'commit', '-qm', 'init');
+    const res = spawnSync(process.execPath, [INSTALL, dir], { encoding: 'utf8', env });
+    const stacks = res.status === 0 ? JSON.parse(fs.readFileSync(path.join(dir, '.solo', 'config.json'), 'utf8')).stacks : [];
+    return { res, tests: stacks.find((s) => s.name === 'angular')?.stop.find((st) => st.name === 'tests') };
+  };
+  const vitestNg = ngRepo('ng vitest', { projects: { shop: { root: '', architect: { test: { builder: '@angular/build:unit-test' } } } } });
+  check(
+    'Angular: the Stop stage runs the specs next to changed files, paths from the default sourceRoot (unit-test builder: Vitest in Node, no browser flag)',
+    vitestNg.tests?.run === 'npx --no-install ng test shop --watch=false {files:--include}' && vitestNg.tests.related === 'spec' && vitestNg.tests.after === 'typecheck' && vitestNg.tests.relativeTo === 'src',
+    vitestNg.res.stderr || JSON.stringify(vitestNg.tests),
+  );
+  const karmaNg = ngRepo('ng karma', { projects: { shop: { root: 'projects/shop', sourceRoot: 'projects/shop/src', architect: { test: { builder: '@angular-devkit/build-angular:karma' } } } } });
+  check(
+    "Angular with Karma: ChromeHeadless, and spec paths relative to the project's sourceRoot, not its root",
+    karmaNg.tests?.run === 'npx --no-install ng test shop --watch=false --browsers=ChromeHeadless {files:--include}' && karmaNg.tests.relativeTo === 'projects/shop/src',
+    karmaNg.res.stderr || JSON.stringify(karmaNg.tests),
+  );
+  const dotnetRepo = (name, testCsproj) => {
+    const dir = path.join(base, name);
+    for (const [file, text] of [
+      ['Shop.sln', ''],
+      ['src/Api/Api.csproj', '<Project Sdk="Microsoft.NET.Sdk.Web" />\n'],
+      ['tests/Api.Tests/Api.Tests.csproj', testCsproj],
+    ]) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    }
+    g(dir, 'init', '-q');
+    g(dir, 'add', '-A');
+    g(dir, 'commit', '-qm', 'init');
+    const res = spawnSync(process.execPath, [INSTALL, dir], { encoding: 'utf8', env });
+    const stack = res.status === 0 ? JSON.parse(fs.readFileSync(path.join(dir, '.solo', 'config.json'), 'utf8')).stacks.find((s) => s.name === 'dotnet') : null;
+    return { res, stack };
+  };
+  const testFlags = '--nologo -v q --logger "console;verbosity=minimal"';
+  const dn = dotnetRepo('dotnet repo', '<Project Sdk="Microsoft.NET.Sdk" />\n');
+  const dnTests = dn.stack?.stop.find((st) => st.name === 'tests');
+  check(
+    '.NET: the Stop stage builds, then runs only the test projects that reach the changed files, with the failing assertion in the output',
+    dn.stack?.stop[0]?.name === 'build' && dnTests?.related === 'dotnet' && dnTests.each === true && dnTests.after === 'build' && dnTests.run === `dotnet test {file} ${testFlags}` &&
+      dn.stack.full.find((st) => st.name === 'test')?.run === `dotnet test "Shop.sln" ${testFlags}`,
+    dn.res.stderr || JSON.stringify(dn.stack),
+  );
+  const tc = dotnetRepo('dotnet containers', '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Testcontainers.PostgreSql" /></ItemGroup></Project>\n');
+  check(
+    '.NET with Testcontainers: the Stop stage only builds, the full stage still tests, and the install note gives the step to add',
+    tc.stack?.stop.map((st) => st.name).join() === 'build' && tc.stack.full.some((st) => st.name === 'test') && /Api\.Tests\.csproj uses Testcontainers[^\n]*"related":"dotnet"/.test(tc.res.stdout),
+    tc.res.stderr || tc.res.stdout.slice(-800),
   );
 
   // installing through a junction or symlink: the exclude rules must land under the repo's real root

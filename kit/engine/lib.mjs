@@ -289,17 +289,106 @@ export function assignFiles(stacks, relFiles) {
 
 export const quote = (p) => `"${String(p).replace(/"/g, '\\"')}"`;
 
+// {files} → "a" "b"; {files:--include} → --include "a" --include "b", for tools that take one path per flag; {file} → "a".
+// Replacements are functions, so a `$&` or `$1` in a file name stays as written.
+export const FILES_PLACEHOLDER = /\{files?(?::[^}\s]+)?\}/;
 export function expand(template, files) {
   const list = files.slice(0, 60);
-  return template.replace(/\{files\}/g, list.map(quote).join(' ')).replace(/\{file\}/g, list.length ? quote(list[0]) : '');
+  return template
+    .replace(/\{files:([^}\s]+)\}/g, (_, flag) => list.map((f) => `${flag} ${quote(f)}`).join(' '))
+    .replace(/\{files\}/g, () => list.map(quote).join(' '))
+    .replace(/\{file\}/g, () => (list.length ? quote(list[0]) : ''));
+}
+
+// ---------- related tests ----------
+// The Stop hook runs the tests that belong to this turn's files instead of the whole suite. Paths in and out are
+// relative to the stack's folder; [] means nothing is related, and the step is skipped.
+//   spec   — tests that sit next to their code (Angular): a.ts or a.html → a.spec.ts or a.test.ts; a changed spec runs itself.
+//            Files that import a.ts are not followed: their specs wait for the full stage.
+//   dotnet — the test projects that are, or reference directly or through other projects, the project of a changed file
+export function relatedFiles(kind, dir, files) {
+  if (kind === 'spec') return relatedSpecs(dir, files);
+  if (kind === 'dotnet') return relatedTestProjects(dir, files);
+  return files;
+}
+
+const SPEC_FILE = /\.(?:spec|test)\.[cm]?[jt]sx?$/i;
+function relatedSpecs(dir, files) {
+  const found = new Set();
+  for (const f of files) {
+    const stem = f.replace(/\.[^./]+$/, '');
+    const candidates = SPEC_FILE.test(f) ? [f] : ['spec.ts', 'test.ts', 'spec.js', 'test.js'].map((ext) => `${stem}.${ext}`);
+    for (const c of candidates) if (fs.existsSync(path.join(dir, c))) found.add(c);
+  }
+  return [...found];
+}
+
+// Windows and macOS file systems ignore case, and so does MSBuild there: a ProjectReference may differ in case.
+const pathKey = (p) => (process.platform === 'win32' || process.platform === 'darwin' ? p.toLowerCase() : p);
+
+function csprojFiles(dir, rel = '', depth = 6, acc = []) {
+  let entries = [];
+  try {
+    entries = fs.readdirSync(path.join(dir, rel), { withFileTypes: true });
+  } catch {
+    return acc;
+  }
+  for (const e of entries) {
+    if (e.name.startsWith('.') || ['node_modules', 'bin', 'obj', 'dist'].includes(e.name)) continue;
+    const p = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) {
+      if (depth > 0) csprojFiles(dir, p, depth - 1, acc);
+    } else if (/\.csproj$/i.test(e.name)) acc.push(p);
+  }
+  return acc;
+}
+
+function relatedTestProjects(dir, files) {
+  const projects = csprojFiles(dir);
+  const refs = new Map(); // project → the projects it references (ProjectReference paths may use backslashes)
+  const tests = [];
+  for (const p of projects) {
+    let text = '';
+    try {
+      text = fs.readFileSync(path.join(dir, p), 'utf8');
+    } catch {
+      /* unreadable: no references */
+    }
+    const here = path.posix.dirname(p);
+    refs.set(
+      pathKey(p),
+      [...text.matchAll(/<ProjectReference\b[^>]*?\bInclude\s*=\s*"([^"]+)"/gi)].map((m) => pathKey(path.posix.join(here, m[1].replace(/\\/g, '/')))),
+    );
+    if (/tests?\.csproj$/i.test(p) || /Microsoft\.NET\.Test\.Sdk|<IsTestProject>\s*true\s*</i.test(text)) tests.push(p);
+  }
+  // the project a file is in: the .csproj itself, or the one in the nearest folder above the file
+  const owner = (f) => {
+    if (/\.csproj$/i.test(f)) return pathKey(f);
+    let best = null;
+    for (const p of projects) {
+      const folder = path.posix.dirname(p);
+      const prefix = folder === '.' ? '' : `${folder}/`;
+      if (pathKey(f).startsWith(pathKey(prefix)) && (!best || prefix.length > best.prefix.length)) best = { p, prefix };
+    }
+    return best && pathKey(best.p);
+  };
+  const changed = new Set(files.map(owner).filter(Boolean));
+  const reaches = (p, seen = new Set()) => {
+    if (changed.has(p)) return true;
+    if (seen.has(p)) return false;
+    seen.add(p);
+    return (refs.get(p) || []).some((d) => reaches(d, seen));
+  };
+  return changed.size ? tests.filter((t) => reaches(pathKey(t))).sort() : [];
 }
 
 // ---------- output shaping ----------
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 const ERRISH = /(error|fail|failed|failure|✖|✗|×|exception|cannot find|not found|expected|assert|panic)/i;
 const PATHISH = /([\\/][\w.-]+\.\w{1,6})|(\w\.\w{1,6}$)/;
-// Lines that cost tokens and never help fix anything (timings, banners, separators).
-const NOISE = /^\s*(?:[⎯─━=_-]{6,}.*|Start at\b.*|Duration\b.*|RUN\s+v\d.*|Time:\s.*|Ran all test suites.*|Snapshots:\s.*)$/;
+// Lines that cost tokens and never help fix anything (timings, banners, separators, the Angular CLI's bundle table).
+const NOISE =
+  /^\s*(?:[⎯─━=_-]{6,}.*|Start at\b.*|Duration\b.*|RUN\s+v\d.*|Time:\s.*|Ran all test suites.*|Snapshots:\s.*|[❯✔]\s+Building\.\.\.|Initial chunk files\b.*|\|\s*Initial total\b.*|[\w.-]+\.(?:m?js|css)\s+\|.*|Application bundle generation complete\b.*)$/;
 
 export const stripAnsi = (s) => String(s).replace(ANSI, '');
 

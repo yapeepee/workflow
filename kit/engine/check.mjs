@@ -13,7 +13,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  assignFiles, expand, git, isMain, loadConfig, matchAny, normalizeIssues, repoRoot, sh, stackDir, summarize, toRel, writeLog,
+  assignFiles, expand, FILES_PLACEHOLDER, git, isMain, loadConfig, matchAny, normalizeIssues, posix, relatedFiles, repoRoot, sh,
+  stackDir, summarize, toRel, writeLog,
 } from './lib.mjs';
 
 export function changedFiles(root) {
@@ -34,6 +35,7 @@ const ENV_PATTERNS = [
   /: command not found/i,
   /could not determine executable to run/i,
   /NETSDK1004|project\.assets\.json' not found/i,
+  /NU1301|Unable to load the service index for source/i, // a NuGet feed out of reach (offline, VPN, credentials)
 ];
 export const isEnvFailure = (out) => ENV_PATTERNS.some((re) => re.test(out || ''));
 
@@ -88,25 +90,36 @@ export function runStage({ root, cfg, stage, files = null, updateBaseline = fals
     if (!steps.length) continue;
     const stackFiles = assigned ? assigned.get(stack) : null;
     if (stage === 'stop' && assigned && stackFiles.length === 0) continue; // this stack wasn't touched
+    const failed = new Set(); // this stack's steps that failed in this run, for `after`
 
     for (const step of steps) {
       if ((cfg.disabledSteps || []).includes(`${stack.name}/${step.name}`)) {
         results.push({ stack: stack.name, step: step.name, status: 'skip', note: 'disabled in .solo/config.json (disabledSteps)' });
         continue;
       }
+      // `after`: tests that need the build add nothing but the same compile errors once the build has failed
+      if (step.after && failed.has(step.after)) {
+        results.push({ stack: stack.name, step: step.name, status: 'skip', note: `${step.after} failed` });
+        continue;
+      }
       let targets = stackFiles;
-      if (/\{files?\}/.test(step.run)) {
+      if (FILES_PLACEHOLDER.test(step.run)) {
         if (!targets) {
           changedCache ??= changedFiles(root).filter((f) => !matchAny(cfg.ignore, f));
           targets = assignFiles(cfg.stacks, changedCache).get(stack);
         }
         if (step.only) targets = targets.filter((f) => matchAny(step.only, f));
+        // `related`: the tests that belong to these files (relatedFiles in lib.mjs); `relativeTo`: paths from a subfolder
+        if (step.related) targets = relatedFiles(step.related, stackDir(root, stack), targets);
+        const under = posix(step.relativeTo || '').replace(/^\.\/?/, '').replace(/\/+$/, '');
+        if (under) targets = targets.filter((f) => f.startsWith(`${under}/`)).map((f) => f.slice(under.length + 1));
         if (!targets.length) {
-          results.push({ stack: stack.name, step: step.name, status: 'skip', note: 'no matching files' });
+          results.push({ stack: stack.name, step: step.name, status: 'skip', note: step.related ? 'no related tests' : 'no matching files' });
           continue;
         }
       }
-      const cmd = expand(step.run, targets || []);
+      // `each`: one command per target, for tools that take a single path (dotnet test <project>)
+      const cmd = step.each && targets ? targets.slice(0, 20).map((t) => expand(step.run, [t])).join(' && ') : expand(step.run, targets || []);
       const timeoutSec = step.timeoutSec ?? (stage === 'stop' ? cfg.limits.stopTimeoutSec : cfg.limits.fullTimeoutSec);
       const before = trackedDiffs(root);
       const t0 = Date.now();
@@ -149,6 +162,7 @@ export function runStage({ root, cfg, stage, files = null, updateBaseline = fals
         status = 'fail'; // a check that edits files is broken, whatever its exit code
         note = `this step CHANGED ${mutated.length} tracked file(s)`;
       }
+      if (status === 'fail') failed.add(step.name);
       const fix = env && status === 'fail' ? `${restoreCommand(root, stack)} (in ${toRel(root, stackDir(root, stack)) || 'the repo root'})` : null;
       results.push({
         stack: stack.name, step: step.name, status, ms, note, cmd, logFile, out: r.out, fresh,

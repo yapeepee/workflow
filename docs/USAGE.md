@@ -17,7 +17,7 @@ How to install it, use it day to day, configure it and troubleshoot it. The desi
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # should print 89/89 passed
+node selftest.mjs              # should print 102/102 passed
 node install.mjs --user-only   # skills, subagents, status line, personal CLAUDE.md → ~/.claude
 ```
 
@@ -274,7 +274,7 @@ Notes:
 | `shared` | `true` means a shared repo (see §9); detected at install time |
 | `stacks[]` | One entry per project area: `name`, `root` (relative to the repo root), `files` (globs, relative to root) |
 | `stacks[].format` | The formatter command run on the edited file after each edit; `{file}` is replaced with the file path; `null` turns it off |
-| `stacks[].stop[]` | Fast checks the Stop hook runs: `{ name, run, only?, timeoutSec?, baseline? }`; `{files}` is replaced with the files changed in that turn |
+| `stacks[].stop[]` | Fast checks the Stop hook runs: `{ name, run, only?, timeoutSec?, baseline?, related?, relativeTo?, after?, each? }`; `{files}` is replaced with the files changed in that turn, and `{files:--include}` puts the flag before each one. `related` swaps the files for their tests: `spec` (the spec next to each file) or `dotnet` (the test projects that reach a changed project); `relativeTo` passes paths from a subfolder (an Angular project's sourceRoot); `after` skips the step when the named step failed; `each` runs the command once per file (`{file}`) |
 | `stacks[].full[]` | The full checks that `/check` and `/ship` run |
 | `limits` | `outputLines` (max error lines handed to Claude, default 30), `stopRetries` (max rounds the Stop hook blocks, default 3), and the timeouts |
 | `review` | `minLines` (review required at this many changed lines or more, default 300), `splitLines` (at this many or more, splitting the PR is suggested, default 400), `alwaysPaths` (paths that always require review), `ignore` (files not counted, such as lockfiles) |

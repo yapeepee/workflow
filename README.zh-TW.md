@@ -5,7 +5,7 @@
 > 一人團隊的 Claude Code 工作流，一個 Max 5x 方案就用得起。
 > **模型負責做，工具負責判定做對了沒，你負責決定做什麼、以及要不要收下成果。**
 
-**TL;DR (EN).** A Claude Code setup (15 skills, 4 subagents, 3 hooks, a status line, a zero-dependency Node engine) that replaces "Claude says it's done" with "the checks say it's done", keeps the big picture in the main session (every session loads the project's product rules and architecture recipes), works through a task one phase at a time, makes every patch a decision on the record, reviews security as a whole against the project's own threat model, and installs privately so it works inside a repo your whole team pulls without showing up in git. Its selftest (89 checks) runs in CI on Ubuntu and Windows; the README says what is verified and what is not.
+**TL;DR (EN).** A Claude Code setup (15 skills, 4 subagents, 3 hooks, a status line, a zero-dependency Node engine) that replaces "Claude says it's done" with "the checks say it's done", keeps the big picture in the main session (every session loads the project's product rules and architecture recipes), works through a task one phase at a time, makes every patch a decision on the record, reviews security as a whole against the project's own threat model, and installs privately so it works inside a repo your whole team pulls without showing up in git. Its selftest (102 checks) runs in CI on Ubuntu and Windows; the README says what is verified and what is not.
 
 [![selftest](https://github.com/yapeepee/workflow/actions/workflows/selftest.yml/badge.svg)](https://github.com/yapeepee/workflow/actions/workflows/selftest.yml)
 
@@ -39,7 +39,7 @@
 ```bash
 git clone https://github.com/yapeepee/workflow.git solo-ai-team   # 放在任何專案 repo 以外的地方
 cd solo-ai-team
-node selftest.mjs                          # 89/89 passed
+node selftest.mjs                          # 102/102 passed
 node install.mjs --user-only               # 每台電腦一次：skills、子代理、狀態列 → ~/.claude
 node install.mjs "<repo 根目錄>" --dry-run   # 預覽：列出會建立的每個檔案
 node install.mjs "<repo 根目錄>"             # 每個 repo 一次；最後一行是 "git status: unchanged"
@@ -105,7 +105,7 @@ skills 和子代理放在 `~/.claude`，從來不在 repo 裡。專案裡的檔�
 ```
 solo-ai-team/
 ├─ install.mjs          安裝程式：不刪除任何東西、不修改被追蹤的檔案、不執行會寫入的 git 指令
-├─ selftest.mjs         在丟棄式 git repo 裡跑 89 項檢查：engine、私有安裝、共用 repo 模式
+├─ selftest.mjs         在丟棄式 git repo 裡跑 102 項檢查：engine、私有安裝、共用 repo 模式
 ├─ kit/
 │  ├─ engine/           hooks、check runner、test guard、patch guard、token guard、ledger、snap、狀態列
 │  │                    （Node，零依賴）→ <repo>/.solo/engine/
@@ -135,12 +135,12 @@ solo-ai-team/
 
 ## 已驗證 / 未驗證
 
-**由 `selftest.mjs`（89 項）驗證**：在 Windows 11 原生環境通過，Node 22（2026-10-02；加入 patch guard 之前的 82 項也在 Linux 上通過，2026-09-29），之後每次 push 由 [CI](.github/workflows/selftest.yml) 在 Ubuntu + Windows × Node 18/22 執行。它會建立丟棄式的 git repo（路徑含空白、一個模擬的遠端、兩份 clone），讓 git 使用自己的空設定，並照 Claude Code 呼叫 hook 的方式驅動它們：`node <script>`，JSON 從 stdin 傳入。
+**由 `selftest.mjs`（102 項）驗證**：在 macOS 上通過，Node 26（2026-10-23；加入相關測試之前的 89 項在 Windows 11 原生環境通過，2026-10-02；加入 patch guard 之前的 82 項也在 Linux 上通過，2026-09-29），之後每次 push 由 [CI](.github/workflows/selftest.yml) 在 Ubuntu + Windows × Node 18/22 執行。它會建立丟棄式的 git repo（路徑含空白、一個模擬的遠端、兩份 clone），讓 git 使用自己的空設定，並照 Claude Code 呼叫 hook 的方式驅動它們：`node <script>`，JSON 從 stdin 傳入。
 
-- Engine：編輯後格式化；Stop hook 擋下 → 修正 → 通過 → 靜默；3 輪上限；PASS 訊息顯示每一步的秒數；不追蹤子代理的編輯；token guard 只看改動的行，以及共用模式下的行為；test guard（JS/TS、xUnit、pytest；被 skip、被註解、被刪除、被搬移的測試）；patch guard（只看改動的行、擋一次再持續標示、架構規則的 pattern 只在擁有者以外擋、自動產生的程式碼和 `patchGuard.allow` 不擋、CLI 看整個分支、測試檔交給 test guard）；`test-guard --structural`（斷言被改會回報，測試搬到別的檔案不算）；`ENV`、`CHANGED FILES`、`SUITE DID NOT RUN`、`disabledSteps`；baseline 在程式碼上下移動後仍然有效；review gate、拆分建議，以及只審一個 phase 的 `--base HEAD`；ledger 只在同一個錯誤重複時才升級；狀態列；SessionStart 注入任務卡、它的 Change log 和目前的 phase；hook 啟動程式從子資料夾找到套件，以及在沒裝套件的地方什麼都不做；經由 junction 或 symlink 開啟的 repo。
-- 安裝程式：`git status` 不變、`.gitignore` 沒動、`git add -A` 不會加入任何檔案；每個 skill 和 agent 都裝好並帶有套件標記；隊友 commit 自己的 Claude 設定；重新安裝保留你自己的 hook，移除舊版套件寫死的模型、保留你自己選的模型；建立 `product.md` 和 `architecture.md` 並由 `CLAUDE.local.md` 匯入，舊版的 `CLAUDE.local.md` 只補上匯入、新版 Workflow（需求變更分流和 fit check）另存成建議檔；團隊開始追蹤 `CLAUDE.local.md` 時備份並警告；repo 追蹤了個人路徑時拒絕安裝；共用與個人模式的判斷；拿掉 `--fix`；依賴健康檢查；`--shared --reconfigure`；經由 junction 或 symlink 安裝。
+- Engine：編輯後格式化；Stop hook 擋下 → 修正 → 通過 → 靜默；3 輪上限；PASS 訊息顯示每一步的秒數；不追蹤子代理的編輯；token guard 只看改動的行，以及共用模式下的行為；test guard（JS/TS、xUnit、pytest；被 skip、被註解、被刪除、被搬移的測試）；patch guard（只看改動的行、擋一次再持續標示、架構規則的 pattern 只在擁有者以外擋、自動產生的程式碼和 `patchGuard.allow` 不擋、CLI 看整個分支、測試檔交給 test guard）；`test-guard --structural`（斷言被改會回報，測試搬到別的檔案不算）；`ENV`、`CHANGED FILES`、`SUITE DID NOT RUN`、`disabledSteps`；Stop 階段的相關測試（每個改動檔案旁的 spec，一個 spec 一個 `--include`，路徑相對於 Angular 專案的 sourceRoot；會用到改動專案的 .NET 測試專案，每個各跑一次 `dotnet test`；沒有相關測試，或 build、typecheck 失敗時跳過）；NuGet 來源連不上時標成 `ENV`；錯誤行裡不放 Angular CLI 的 bundle 表格；baseline 在程式碼上下移動後仍然有效；review gate、拆分建議，以及只審一個 phase 的 `--base HEAD`；ledger 只在同一個錯誤重複時才升級；狀態列；SessionStart 注入任務卡、它的 Change log 和目前的 phase；hook 啟動程式從子資料夾找到套件，以及在沒裝套件的地方什麼都不做；經由 junction 或 symlink 開啟的 repo。
+- 安裝程式：`git status` 不變、`.gitignore` 沒動、`git add -A` 不會加入任何檔案；每個 skill 和 agent 都裝好並帶有套件標記；隊友 commit 自己的 Claude 設定；重新安裝保留你自己的 hook，移除舊版套件寫死的模型、保留你自己選的模型；建立 `product.md` 和 `architecture.md` 並由 `CLAUDE.local.md` 匯入，舊版的 `CLAUDE.local.md` 只補上匯入、新版 Workflow（需求變更分流和 fit check）另存成建議檔；團隊開始追蹤 `CLAUDE.local.md` 時備份並警告；repo 追蹤了個人路徑時拒絕安裝；共用與個人模式的判斷；拿掉 `--fix`；替 Angular（unit-test builder 和 Karma）與 .NET 加上 Stop 階段的相關測試，測試專案用到 Testcontainers 時 .NET 不加；依賴健康檢查；`--shared --reconfigure`；經由 junction 或 symlink 安裝。
 
-**人工檢查過、不在 CI 裡（2026-09）**：在 Linux VM 裡的一個真實 Angular 22 專案（[ARCHITECTURE §15](docs/ARCHITECTURE.zh-TW.md)）；一個有 eslint、tsc、vitest 和 Prettier 的 TypeScript 專案；共用 repo 的格式化還原，用真的 Prettier 3；git 2.43 在 pull 時覆蓋被排除的檔案；8.3 短檔名：把 fixture 放在短檔名路徑下跑完整個 selftest；`/phase` 和 `/ship` 交給內建 `/code-review` 的目標（Claude Code 2.1.284，在丟棄式 repo 裡）：不給目標時，review 審到了還沒 push 的 commit，給了目標就只審還沒 commit 的修改和新檔案。
+**人工檢查過、不在 CI 裡（2026-09）**：在 Linux VM 裡的一個真實 Angular 22 專案（[ARCHITECTURE §15](docs/ARCHITECTURE.zh-TW.md)）；一個有 eslint、tsc、vitest 和 Prettier 的 TypeScript 專案；共用 repo 的格式化還原，用真的 Prettier 3；git 2.43 在 pull 時覆蓋被排除的檔案；8.3 短檔名：把 fixture 放在短檔名路徑下跑完整個 selftest；`/phase` 和 `/ship` 交給內建 `/code-review` 的目標（Claude Code 2.1.284，在丟棄式 repo 裡）：不給目標時，review 審到了還沒 push 的 commit，給了目標就只審還沒 commit 的修改和新檔案。2026-10-23 另外檢查了 Stop 階段的相關測試：在一個新建的 Angular 21 專案（Vitest 的 unit-test builder）裡，改 `app.ts` 或 `app.html` 都只跑 `app.spec.ts`，另一個故意失敗的 spec 要到 full 階段才出現；在 macOS 上，一個應用程式放在 `projects/` 底下的 Angular 22 workspace：`ng test --include` 的路徑從專案的 `sourceRoot` 算起（從專案 root 算的路徑會得到 "No tests found"），裝好的 Stop 階段只跑了 `app.spec.ts`；還有一個用 `dotnet new` 和 `dotnet add reference` 建立的 .NET 10 solution（ProjectReference 用反斜線）：改函式庫時只對會用到它的那個測試專案跑 `dotnet test`，失敗的斷言連同預期值、實際值和檔案行號都會交給 Claude，編譯錯誤時則跳過測試。
 
 **沒有驗證的部分：**
 
@@ -149,7 +149,7 @@ solo-ai-team/
 - **phase 迴圈和 `/secure` 在真實任務上的效果。** 兩者都是從一個真實專案的紀錄（四個里程碑）推出來的，selftest 只涵蓋它們在 engine 裡的部分。它們能不能縮短一個任務、`/secure` 能不能找到通用掃描漏掉的問題，要看 `/ship` 的量測紀錄和 `/retro`；目前還沒量。
 - **真實的 Claude Code session。** selftest 重播 `kit/settings.json` 裡 hook 的 `command` 和 `args`，這就是 Claude Code 執行它們的方式，但終究是重播。
 - **省下多少額度。** 目前沒有數字，請用 `/usage` 和狀態列自己量。
-- **macOS。** 從沒跑過。
+- **macOS。** 只跑過 selftest，以及上面 2026-10-23 對 Stop 階段相關測試的人工檢查；還沒有在 macOS 上透過 hook 走完一整個任務。
 
 ## 失敗紀錄 → 機制
 

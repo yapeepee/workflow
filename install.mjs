@@ -218,11 +218,33 @@ function nodeStack(dir) {
         ? { name: 'typecheck', run: `${x} tsc --noEmit -p ${tsconfig}` }
         : null;
   const angularJson = angular ? readJson(path.join(dir, 'angular.json')) : null;
-  const angularHasTest = !!angularJson && Object.values(angularJson.projects || {}).some((p) => p.architect?.test || p.targets?.test);
+  const testTarget = (p) => p?.architect?.test || p?.targets?.test;
+  const angularTests = angularJson ? Object.entries(angularJson.projects || {}).filter(([, p]) => testTarget(p)) : [];
+  const angularHasTest = angularTests.length > 0;
+  // Karma needs a headless browser. The unit-test builder (the default since Angular 21) runs Vitest in Node with jsdom,
+  // unless its runner is set to karma. With several test projects the builders can differ, so the package decides.
+  const singleTarget = angularTests.length === 1 ? testTarget(angularTests[0][1]) : null;
+  const builder = singleTarget?.builder || '';
+  const karma = /:karma$/.test(builder) || (/:unit-test$/.test(builder) ? singleTarget.options?.runner === 'karma' : has('karma'));
+  const headless = karma ? ' --browsers=ChromeHeadless' : '';
 
   if (has('eslint')) stop.push({ name: 'lint', run: `${x} eslint {files}`, only: lintOnly });
   if (typecheck) stop.push(typecheck);
-  if (!angular && has('vitest')) stop.push({ name: 'tests', run: `${x} vitest related --run --passWithNoTests {files}`, only: codeOnly });
+  if (angularTests.length === 1) {
+    // `ng test --include` takes one path per flag, relative to the project's sourceRoot (<root>/src when angular.json names
+    // none); a path from the project's root finds no spec, and ng test fails with "No tests found". The engine passes the
+    // specs next to this turn's files (related: spec), so the Stop hook runs those instead of the whole suite.
+    const [project, def] = angularTests[0];
+    const sourceRoot = def.sourceRoot ?? path.posix.join(def.root || '', 'src');
+    stop.push({
+      name: 'tests',
+      run: `${x} ng test ${project} --watch=false${headless} {files:--include}`,
+      only: ['**/*.{ts,html}'],
+      related: 'spec',
+      ...(sourceRoot ? { relativeTo: sourceRoot } : {}),
+      ...(typecheck ? { after: 'typecheck' } : {}),
+    });
+  } else if (!angular && has('vitest')) stop.push({ name: 'tests', run: `${x} vitest related --run --passWithNoTests {files}`, only: codeOnly });
   else if (!angular && has('jest')) stop.push({ name: 'tests', run: `${x} jest --ci --passWithNoTests --findRelatedTests {files}`, only: codeOnly });
 
   const ro = readOnlyLint(scripts.lint, x);
@@ -234,13 +256,15 @@ function nodeStack(dir) {
   const buildTypechecks = /\b(ng build|tsc)\b/.test(scripts.build || ''); // ng build / tsc already type-check
   if (typecheck && !buildTypechecks) full.push(typecheck);
   if (angular) {
-    if (angularHasTest) full.push({ name: 'test', run: `${x} ng test --watch=false${has('karma') ? ' --browsers=ChromeHeadless' : ''}` });
+    if (angularHasTest) full.push({ name: 'test', run: `${x} ng test --watch=false${headless}` });
   } else if (has('vitest')) full.push({ name: 'test', run: `${x} vitest run --passWithNoTests` });
   else if (has('jest')) full.push({ name: 'test', run: `${x} jest --ci --passWithNoTests` });
   else if (scripts.test && !/no test specified/.test(scripts.test) && !MUTATING.test(scripts.test)) full.push({ name: 'test', run: run('test') });
   if (scripts.build) full.push({ name: 'build', run: run('build') });
 
   const label = relT(dir) === '.' ? 'repo root' : relT(dir);
+  if (angularTests.length > 1)
+    notes.push(`${label}: ${angularTests.length} Angular projects have a test target, so the Stop hook runs none of their specs (the full stage still runs ng test). To run the specs next to changed files on every turn, add a "tests" step per project to "stop" in .solo/config.json.`);
   const restore = { npm: lockfileUp(dir, 'package-lock.json') ? 'npm ci' : 'npm install', pnpm: 'pnpm install --frozen-lockfile', yarn: 'yarn install --frozen-lockfile' }[pm];
   const health = dependencyHealth(dir, pkg);
   if (health.total && health.missing.length === health.total)
@@ -279,8 +303,19 @@ function dotnetStack() {
   if (slns.length > 1) notes.push(`Several solution files found; using ${relT(slns[0])}. Edit .solo/config.json if that's wrong.`);
   const dir = path.dirname(entry);
   const name = path.basename(entry);
-  const hasTests = projects.some((p) => /tests?\.csproj$/i.test(p));
+  const testProjects = projects.filter((p) => /tests?\.csproj$/i.test(p));
+  // `-v q` alone prints only a failing test's name; the console logger at minimal adds its assertion and file:line.
+  const testFlags = '--nologo -v q --logger "console;verbosity=minimal"';
   const build = { name: 'build', run: `dotnet build "${name}" --nologo -v q -clp:ErrorsOnly` };
+  // once the build passes: one `dotnet test` for each test project that is, or references, a changed file's project
+  const tests = { name: 'tests', run: `dotnet test {file} ${testFlags}`, only: ['**/*.{cs,csproj,cshtml,razor}'], related: 'dotnet', each: true, after: 'build' };
+  // Testcontainers start their containers afresh on every run and need Docker: on every turn they would stall the Stop
+  // hook or fail it, so those tests stay in the full stage unless you add the step yourself.
+  const containerTests = testProjects.filter((p) => /\bTestcontainers\b/i.test(readText(p) || ''));
+  if (containerTests.length)
+    notes.push(
+      `${containerTests.map(relT).join(', ')} ${containerTests.length > 1 ? 'use' : 'uses'} Testcontainers, so the Stop hook runs no .NET tests; /check and /ship still do. To run them on every turn anyway (Docker running), add this step to "stop" in .solo/config.json: ${JSON.stringify(tests)}`,
+    );
   return {
     kind: 'dotnet',
     stack: {
@@ -288,8 +323,8 @@ function dotnetStack() {
       root: relT(dir),
       files: ['**/*.{cs,csproj,cshtml,razor}'],
       format: null,
-      stop: [build],
-      full: [build, ...(hasTests ? [{ name: 'test', run: `dotnet test "${name}" --nologo -v q` }] : [])],
+      stop: [build, ...(testProjects.length && !containerTests.length ? [tests] : [])],
+      full: [build, ...(testProjects.length ? [{ name: 'test', run: `dotnet test "${name}" ${testFlags}` }] : [])],
     },
   };
 }
