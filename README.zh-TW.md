@@ -5,7 +5,7 @@
 > 一人團隊的 Claude Code 工作流，一個 Max 5x 方案就用得起。
 > **模型負責做，工具負責判定做對了沒，你負責決定做什麼、以及要不要收下成果。**
 
-**TL;DR (EN).** A Claude Code setup (16 skills, 4 subagents, 4 hooks, a status line, a zero-dependency Node engine) that replaces "Claude says it's done" with "the checks say it's done", keeps the big picture in the main session (every session loads the project's product rules and architecture recipes), works through a task one phase at a time, makes every patch a decision on the record, reviews security as a whole against the project's own threat model, and installs privately so it works inside a repo your whole team pulls without showing up in git. Its selftest (115 checks) runs in CI on Ubuntu and Windows; the README says what is verified and what is not.
+**TL;DR (EN).** A Claude Code setup (16 skills, 4 subagents, 4 hooks, a status line, a zero-dependency Node engine) that replaces "Claude says it's done" with "the checks say it's done", keeps the big picture in the main session (every session loads the project's product rules and architecture recipes), works through a task one phase at a time, makes every patch a decision on the record, reviews security as a whole against the project's own threat model, and installs privately so it works inside a repo your whole team pulls without showing up in git. Its selftest (132 checks) runs in CI on Ubuntu and Windows; the README says what is verified and what is not.
 
 [![selftest](https://github.com/yapeepee/workflow/actions/workflows/selftest.yml/badge.svg)](https://github.com/yapeepee/workflow/actions/workflows/selftest.yml)
 
@@ -19,7 +19,8 @@
 | 計畫建立在子代理的摘要上，沒有人看過全局 | 子代理啟動時只拿到任務說明，看不到對話和已讀的檔案，所以計畫由主 session 自己讀程式來做；scout 只做窮舉搜尋，需要全局的旁支工作用 fork；`product.md` 和 `architecture.md` 由 `CLAUDE.local.md` 匯入，每個 session 和子代理都從同一份規則出發 | `CLAUDE.local.md`、`/spec` |
 | 新功能各寫各的，沒照既有的架構 | `architecture.md` 列出規則、每種改動的標準做法和參考檔案；`/spec` 規劃前先做架構影響，需要新做法時先問你；`/phase` 對照參考檔案；`/ship` 檢查整個分支有沒有偏離 | `/architecture`、`/spec`、`/phase`、`/ship` |
 | 需求在做的過程中改變，任務卡和測試跟程式脫節 | 三級分流：範圍內直接做；改到驗收條件，先更新任務卡的 Change log 和測試；新功能記進 inbox。Claude 不能自己改驗收條件；新 session 會帶入 Change log | `CLAUDE.local.md`、`hook-session-start.mjs` |
-| 需求只存在對話裡，`/clear` 就沒了；或 Claude 憑記憶、看程式碼回答，而不是照講好的規則 | `.solo/requirements/`：一個功能一份檔案，記著目前成立的規則（編號 · 來源 · 狀態）和 Change log，加上原樣儲存的來源；待確認問題在 `questions.md`。每個 session 只載入「一個功能一行」的索引；prompt hook 在 prompt 談到某個功能時點出它的檔案，提到沒看過的卡號時提醒你 `/intake`；每次編輯這些檔案都會檢查 | `/intake`、`hook-prompt.mjs`、`requirements.mjs` |
+| 需求只存在對話裡，`/clear` 就沒了；或 Claude 憑記憶、看程式碼回答，而不是照講好的規則 | `.solo/requirements/`：一個功能一份檔案，記著目前成立的規則（編號 · 來源 · 狀態），加上原樣儲存的來源；待確認問題在 `questions.md`。每個 session 只載入「一個功能一行」的索引；prompt hook 在 prompt 談到某個功能時點出它的檔案，提到沒看過的卡號時提醒你 `/intake`；每次編輯這些檔案都會檢查 | `/intake`、`hook-prompt.mjs`、`requirements.mjs` |
+| 紀錄堆在每個 session 都會讀的檔案裡，被取代的決定被當成現況來讀 | 現況檔記目前成立的事；`.solo/history/` 留著以前成立的事（決策紀錄、已回答的問題、規則的舊值、已出貨的任務），沒有任何預設流程會讀它。紀錄要等還成立的內容寫進現況檔之後才能搬：檢查會抓到規則還在等的已回答問題、留在功能檔裡的 Change log、紀錄裡沒有或被取代後還被引用的決定；`/ship` 只在任務卡引用的每條規則都到位時才把任務歸檔 | `requirements.mjs`、`/ship`、`/intake`、`/learn` |
 | 改動繞過結構補一下（special case、`as any`、吞掉錯誤），下一個 session 再照抄 | fit check：加補丁之前，Claude 先找出決定同一個概念的所有地方，再選擇照擁有者的位置寫、先用一個 phase 調整結構（`test-guard --structural` 確認斷言一個都沒變），或保留補丁並在 Known deviations 登記一行，之後的 session 都看得到；改動的行出現 suppression、空的 catch，或專案架構規則禁止的寫法時，patch guard 擋一次 | `CLAUDE.local.md`、`patch-guard.mjs`、`test-guard.mjs` |
 | 大任務一跑好幾個小時，中間沒有任何 review 或 commit | `/phase` 照計畫一次做一個 phase：只寫這個 phase 的測試、檢查、只審這個 phase 的 diff，然後 commit | `/phase`、`check.mjs --review-gate --base HEAD` |
 | 你的 review 時間是瓶頸 | 你只看任務卡、phase 計畫、測試名稱和證據；code review 只在某個 phase 改動達 300 行以上或碰到高風險路徑時才跑 | `/phase`、`/ship` |
@@ -40,7 +41,7 @@
 ```bash
 git clone https://github.com/yapeepee/workflow.git solo-ai-team   # 放在任何專案 repo 以外的地方
 cd solo-ai-team
-node selftest.mjs                          # 115/115 passed
+node selftest.mjs                          # 132/132 passed
 node install.mjs --user-only               # 每台電腦一次：skills、子代理、狀態列 → ~/.claude
 node install.mjs "<repo 根目錄>" --dry-run   # 預覽：列出會建立的每個檔案
 node install.mjs "<repo 根目錄>"             # 每個 repo 一次；最後一行是 "git status: unchanged"
@@ -110,7 +111,7 @@ skills 和子代理放在 `~/.claude`，從來不在 repo 裡。專案裡的檔�
 ```
 solo-ai-team/
 ├─ install.mjs          安裝程式：不刪除任何東西、不修改被追蹤的檔案、不執行會寫入的 git 指令
-├─ selftest.mjs         在丟棄式 git repo 裡跑 115 項檢查：engine、私有安裝、共用 repo 模式
+├─ selftest.mjs         在丟棄式 git repo 裡跑 132 項檢查：engine、私有安裝、共用 repo 模式
 ├─ kit/
 │  ├─ engine/           hooks、check runner、test guard、patch guard、token guard、ledger、snap、狀態列
 │  │                    （Node，零依賴）→ <repo>/.solo/engine/
@@ -118,7 +119,8 @@ solo-ai-team/
 │  ├─ agents/           scout、test-author、security-reviewer、prototyper → ~/.claude/agents/
 │  ├─ settings.json     hooks 和權限規則 → 合併進 <repo>/.claude/settings.local.json
 │  └─ templates/        CLAUDE.local.md、個人 CLAUDE.md、decisions.md、inbox.md、product.md、architecture.md、
-│                       需求索引、questions.md、框架規則（Angular、Angular legacy、React、.NET）
+│                       需求索引、questions.md、history/（決策紀錄、已回答的問題）、
+│                       框架規則（Angular、Angular legacy、React、.NET）
 ├─ docs/                USAGE（怎麼用）和 ARCHITECTURE（為什麼），英文與繁體中文
 └─ .github/workflows/   在 Ubuntu + Windows × Node 18/22 跑 selftest
 ```
@@ -140,10 +142,10 @@ solo-ai-team/
 
 ## 已驗證 / 未驗證
 
-**由 `selftest.mjs`（115 項）驗證**：在 macOS 上通過，Node 26（2026-10-27；加入相關測試之前的 89 項在 Windows 11 原生環境通過，2026-10-02；加入 patch guard 之前的 82 項也在 Linux 上通過，2026-09-29），之後每次 push 由 [CI](.github/workflows/selftest.yml) 在 Ubuntu + Windows × Node 18/22 執行。它會建立丟棄式的 git repo（路徑含空白、一個模擬的遠端、兩份 clone），讓 git 使用自己的空設定，並照 Claude Code 呼叫 hook 的方式驅動它們：`node <script>`，JSON 從 stdin 傳入。
+**由 `selftest.mjs`（132 項）驗證**：在 macOS 上通過，Node 26（2026-11-03；加入紀錄之前的 115 項在 2026-10-27 通過；加入相關測試之前的 89 項在 Windows 11 原生環境通過，2026-10-02；加入 patch guard 之前的 82 項也在 Linux 上通過，2026-09-29），之後每次 push 由 [CI](.github/workflows/selftest.yml) 在 Ubuntu + Windows × Node 18/22 執行。它會建立丟棄式的 git repo（路徑含空白、一個模擬的遠端、兩份 clone），讓 git 使用自己的空設定，並照 Claude Code 呼叫 hook 的方式驅動它們：`node <script>`，JSON 從 stdin 傳入。
 
-- Engine：編輯後格式化；Stop hook 擋下 → 修正 → 通過 → 靜默；3 輪上限；PASS 訊息顯示每一步的秒數；不追蹤子代理的編輯；token guard 只看改動的行，以及共用模式下的行為；test guard（JS/TS、xUnit、pytest；被 skip、被註解、被刪除、被搬移的測試）；patch guard（只看改動的行、擋一次再持續標示、架構規則的 pattern 只在擁有者以外擋、自動產生的程式碼和 `patchGuard.allow` 不擋、CLI 看整個分支、測試檔交給 test guard）；`test-guard --structural`（斷言被改會回報，測試搬到別的檔案不算）；`ENV`、`CHANGED FILES`、`SUITE DID NOT RUN`、`disabledSteps`；Stop 階段的相關測試（每個改動檔案旁的 spec，一個 spec 一個 `--include`，路徑相對於 Angular 專案的 sourceRoot；會用到改動專案的 .NET 測試專案，每個各跑一次 `dotnet test`；沒有相關測試，或 build、typecheck 失敗時跳過）；NuGet 來源連不上時標成 `ENV`；錯誤行裡不放 Angular CLI 的 bundle 表格；baseline 在程式碼上下移動後仍然有效；review gate、拆分建議，以及只審一個 phase 的 `--base HEAD`；ledger 只在同一個錯誤重複時才升級；狀態列；SessionStart 注入任務卡、它的 Change log 和目前的 phase；需求（prompt hook 依關鍵字點出檔案、不分大小寫，也依功能引用的卡號點出；提醒你 `/intake` 新卡號，`UTF-8`、`SHA-256` 和帶日期的來源檔名都不當成卡號，其他時候不出聲；檢查會回報重複的編號、缺少的狀態、不存在或已回答的問題，以及索引裡沒有的功能檔；編輯 hook 把這些交回給 Claude）；hook 啟動程式從子資料夾找到套件，以及在沒裝套件的地方什麼都不做；經由 junction 或 symlink 開啟的 repo。
-- 安裝程式：`git status` 不變、`.gitignore` 沒動、`git add -A` 不會加入任何檔案；每個 skill 和 agent 都裝好並帶有套件標記；隊友 commit 自己的 Claude 設定；重新安裝保留你自己的 hook，移除舊版套件寫死的模型、保留你自己選的模型；建立 `product.md`、`architecture.md` 和需求索引並由 `CLAUDE.local.md` 匯入，建立 `questions.md` 且重新安裝時保留，接上 prompt hook 且重新安裝時替換，舊版的 `CLAUDE.local.md` 只補上匯入、新版 Workflow（需求寫在檔案裡、需求變更分流和 fit check）另存成建議檔；團隊開始追蹤 `CLAUDE.local.md` 時備份並警告；repo 追蹤了個人路徑時拒絕安裝；共用與個人模式的判斷；拿掉 `--fix`；替 Angular（unit-test builder 和 Karma）與 .NET 加上 Stop 階段的相關測試，測試專案用到 Testcontainers 時 .NET 不加；Angular 的 typecheck 用每個專案 build 時的 tsconfig（專案放在 `projects/` 底下時；library 用預設 configuration 的那一個）；依賴健康檢查；`--shared --reconfigure`；經由 junction 或 symlink 安裝。
+- Engine：編輯後格式化；Stop hook 擋下 → 修正 → 通過 → 靜默；3 輪上限；PASS 訊息顯示每一步的秒數；不追蹤子代理的編輯；token guard 只看改動的行，以及共用模式下的行為；test guard（JS/TS、xUnit、pytest；被 skip、被註解、被刪除、被搬移的測試）；patch guard（只看改動的行、擋一次再持續標示、架構規則的 pattern 只在擁有者以外擋、自動產生的程式碼和 `patchGuard.allow` 不擋、CLI 看整個分支、測試檔交給 test guard）；`test-guard --structural`（斷言被改會回報，測試搬到別的檔案不算）；`ENV`、`CHANGED FILES`、`SUITE DID NOT RUN`、`disabledSteps`；Stop 階段的相關測試（每個改動檔案旁的 spec，一個 spec 一個 `--include`，路徑相對於 Angular 專案的 sourceRoot；會用到改動專案的 .NET 測試專案，每個各跑一次 `dotnet test`；沒有相關測試，或 build、typecheck 失敗時跳過）；NuGet 來源連不上時標成 `ENV`；錯誤行裡不放 Angular CLI 的 bundle 表格；baseline 在程式碼上下移動後仍然有效；review gate、拆分建議，以及只審一個 phase 的 `--base HEAD`；ledger 只在同一個錯誤重複時才升級；狀態列；SessionStart 注入任務卡、它的 Change log 和目前的 phase；需求（prompt hook 依關鍵字點出檔案、不分大小寫，也依功能引用的卡號點出；提醒你 `/intake` 新卡號，`UTF-8`、`SHA-256` 和帶日期的來源檔名都不當成卡號，其他時候不出聲；檢查會回報重複的編號、缺少的狀態、不存在或已回答的問題，以及索引裡沒有的功能檔；編輯 hook 把這些交回給 Claude）；紀錄（還留在 `questions.md`、或規則還在等就搬走的已回答問題，沒有列出規則或列了不存在規則的已搬移問題，重複的問題編號，留在功能檔裡的 Change log，紀錄裡沒有或被取代後還被引用的決定，編輯 architecture 後跑同一套檢查；`archive` 搬走規則已到位的已出貨任務、擋下其他任務並說明原因、跳過進行中和沒出貨的任務；prompt hook 找得到只在功能舊值旁被引用的卡號）；hook 啟動程式從子資料夾找到套件，以及在沒裝套件的地方什麼都不做；經由 junction 或 symlink 開啟的 repo。
+- 安裝程式：`git status` 不變、`.gitignore` 沒動、`git add -A` 不會加入任何檔案；每個 skill 和 agent 都裝好並帶有套件標記；隊友 commit 自己的 Claude 設定；重新安裝保留你自己的 hook，移除舊版套件寫死的模型、保留你自己選的模型；建立 `product.md`、`architecture.md` 和需求索引並由 `CLAUDE.local.md` 匯入，建立 `questions.md` 且重新安裝時保留，接上 prompt hook 且重新安裝時替換，舊版的 `CLAUDE.local.md` 只補上匯入、新版 Workflow（需求寫在檔案裡、紀錄放在 `.solo/history/`、需求變更分流和 fit check）另存成建議檔；建立 `.solo/history/` 並把它的檔案複製進 worktree，舊版安裝則用它的決定建立一次決策紀錄、原地更新套件自己寫在 `decisions.md`、`questions.md` 和需求索引裡的那幾行而保留你的內容、提示還有多少紀錄要搬，第二次執行不再改動任何東西；團隊開始追蹤 `CLAUDE.local.md` 時備份並警告；repo 追蹤了個人路徑時拒絕安裝；共用與個人模式的判斷；拿掉 `--fix`；替 Angular（unit-test builder 和 Karma）與 .NET 加上 Stop 階段的相關測試，測試專案用到 Testcontainers 時 .NET 不加；Angular 的 typecheck 用每個專案 build 時的 tsconfig（專案放在 `projects/` 底下時；library 用預設 configuration 的那一個）；依賴健康檢查；`--shared --reconfigure`；經由 junction 或 symlink 安裝。
 
 **人工檢查過、不在 CI 裡（2026-09）**：在 Linux VM 裡的一個真實 Angular 22 專案（[ARCHITECTURE §15](docs/ARCHITECTURE.zh-TW.md)）；一個有 eslint、tsc、vitest 和 Prettier 的 TypeScript 專案；共用 repo 的格式化還原，用真的 Prettier 3；git 2.43 在 pull 時覆蓋被排除的檔案；8.3 短檔名：把 fixture 放在短檔名路徑下跑完整個 selftest；`/phase` 和 `/ship` 交給內建 `/code-review` 的目標（Claude Code 2.1.284，在丟棄式 repo 裡）：不給目標時，review 審到了還沒 push 的 commit，給了目標就只審還沒 commit 的修改和新檔案。2026-10-23 另外檢查了 Stop 階段的相關測試：在一個新建的 Angular 21 專案（Vitest 的 unit-test builder）裡，改 `app.ts` 或 `app.html` 都只跑 `app.spec.ts`，另一個故意失敗的 spec 要到 full 階段才出現；在 macOS 上，一個應用程式放在 `projects/` 底下的 Angular 22 workspace：`ng test --include` 的路徑從專案的 `sourceRoot` 算起（從專案 root 算的路徑會得到 "No tests found"），裝好的 Stop 階段只跑了 `app.spec.ts`；還有一個用 `dotnet new` 和 `dotnet add reference` 建立的 .NET 10 solution（ProjectReference 用反斜線）：改函式庫時只對會用到它的那個測試專案跑 `dotnet test`，失敗的斷言連同預期值、實際值和檔案行號都會交給 Claude，編譯錯誤時則跳過測試。2026-10-27 在同一個 Angular 22 workspace 加了一個放在 `projects/` 底下的 library：app 或 library 裡的型別錯誤都會讓 Stop 階段的 typecheck FAIL；修正之前，ngc 跑的是根目錄只放 references 的 `tsconfig.json`，app 裡的型別錯誤也會通過。同一天也檢查了需求這一層：用 Claude Code 2.1.311 在丟棄式 repo 裡跑 `claude -p`。問存款單每頁印幾筆，Claude 讀了 prompt hook 點出的檔案，回答規則的 25 筆（還沒實作），而不是程式裡的 36；對話中順口說出的需求，在改任何程式之前就變成一條帶待確認問題的規則；提到沒有快照的卡號，Claude 就跑了 `/intake`；對貼上的卡片跑 `/intake`，會存下原文、新增兩條規則和一個關鍵字，並在沒變的規則上補上卡號。
 
@@ -154,6 +156,7 @@ solo-ai-team/
 - **phase 迴圈和 `/secure` 在真實任務上的效果。** 兩者都是從一個真實專案的紀錄（四個里程碑）推出來的，selftest 只涵蓋它們在 engine 裡的部分。它們能不能縮短一個任務、`/secure` 能不能找到通用掃描漏掉的問題，要看 `/ship` 的量測紀錄和 `/retro`；目前還沒量。
 - **真實的 Claude Code session。** selftest 重播 `kit/settings.json` 裡 hook 的 `command` 和 `args`，這就是 Claude Code 執行它們的方式，但終究是重播。
 - **需求在真實專案上的效果。** 經過幾週的卡片和電話之後，功能檔能不能一直保持最新、只靠關鍵字多常會找不到正確的檔案，目前還沒量（[ARCHITECTURE §20](docs/ARCHITECTURE.zh-TW.md)）。
+- **紀錄在真實專案上的效果。** 把一個真實專案的紀錄複製一份，做完搬移、過了 archive 的關卡，剩下的剛好是預期的落差清單（13 題沒有列出規則的已回答問題、5 個任務卡沒有引用任何規則的已出貨任務）；搬完之後 session 讀進來的東西有沒有變少、有沒有拿到正確的現況決定，目前還沒量（[ARCHITECTURE §21](docs/ARCHITECTURE.zh-TW.md)）。
 - **省下多少額度。** 目前沒有數字，請用 `/usage` 和狀態列自己量。
 - **macOS。** 只跑過 selftest 和上面的人工檢查（Stop 階段的相關測試、需求這一層）；還沒有在 macOS 上透過 hook 走完一整個任務。
 
@@ -171,6 +174,7 @@ solo-ai-team/
 - **CI 第一次在 Windows 上跑就失敗，31/52**（2026-09-28，第一次 CI）。runner 的暫存資料夾是 `C:\Users\RUNNER~1\…` 這種 8.3 短檔名，git 回報的卻是長路徑，所以沒有任何被編輯的檔案對應得到測試 repo。真實使用時，經由短檔名、junction 或 symlink 開啟的專案也會這樣：hook 靜靜略過每一次編輯，安裝程式的排除規則也對不上，套件直接出現在 `git status`。作者的使用者名稱夠短，本機從來不會產生短檔名 → 路徑看起來在 repo 外面時，engine 先比對 real path（`fs.realpathSync.native`）再下結論，安裝程式也用同樣的方式解析目標路徑，selftest 則加上經由 junction 或 symlink 開啟 repo 的檢查。
 - **Angular 的 typecheck 在專案放在 `projects/` 底下的 workspace 裡什麼都沒檢查**（2026-10-23，檢查 Angular 22 的相關測試時發現）。安裝程式用的是根目錄的 `tsconfig.json`，在這種 workspace 裡它只列出各專案的 references（`"files": []`），所以 app 裡的型別錯誤 ngc 也照樣通過 → ngc 改跑 `angular.json` 裡每個專案 build 時用的 tsconfig，library 用預設 configuration 的那一個，selftest 也加上一個 app 和一個 library 都放在 `projects/` 底下的 workspace。
 - **一張 Jira 卡的需求只存在對話裡**（2026-10-27，真實專案）。一張卡分析了很久（每頁幾筆、刪掉哪幾欄、六種匯出格式），寫進檔案的卻只有待確認問題和一筆決策，其餘的 `/clear` 之後就會消失。任務卡記的是「這次要改什麼」，不是功能現在必須遵守的規則，所以這些規則散在各份 spec、它們的 Change log、待確認問題和對話裡 → `.solo/requirements/`：一個功能一份檔案，記著目前的規則和來源；每個 session 只載入「一個功能一行」的索引；prompt 談到某個功能時，prompt hook 點出它的檔案；整份來源用 `/intake`；`/handoff` 先把這個 session 確定的需求寫下來，再寫進度。
+- **紀錄被當成現況來讀**（2026-11-03，同一個專案，從它的 session 紀錄量測）。大約十天之後，32 筆決定裡有 11 筆取代了更早的決定，而被取代的那些仍然整段留著（存款單從 PDF 改成 Excel 又改回 PDF）；67 題裡有 40 題已經回答，卻用刪除線留著；Change log 佔了功能檔的 37%；18 個任務資料夾約有 190K token。每次讀這些檔案都會連紀錄一起讀，只讀一段（`grep`、`sed -n`）時，還可能把被取代的決定當成現況。反方向的落差也在：一個功能檔只有一條規則，這個功能的上限卻只寫在舊的任務資料夾裡 → 紀錄放進 `.solo/history/`，現況檔原地修改，而且要等還成立的內容寫下來之後才能搬，工具看得到的部分都會檢查（[ARCHITECTURE §21](docs/ARCHITECTURE.zh-TW.md)）。
 - **任務一跑好幾個小時，中間沒有任何 review**（一個真實專案，2026-09）。plan 有 24–54 KB；`/test-first` 一次寫完所有 phase 的測試，於是要做完五個 phase 才第一次編譯得過；最後才出貨，只好切成四刀，而 review gate 以 `origin/main` 為基準，每一刀都把前面審過的程式再審一次 → `/phase` 一次只做一個 phase，各自測試、review、commit；review gate 支援 `--base HEAD`；plan 限約 150 行。
 - **通用的安全掃描跑了十多次都沒發現，真正的授權漏洞卻是 code review 抓到的**（同一個專案）。一個沒被受保護 layout 包住的畫面，不用登入就進得去 → `/secure` 每個任務對照專案的威脅模型仔細審一次整個分支，走攻擊者的完整路徑；每個發現都要附具體攻擊，報告也要列出驗證過的規則。
 - **Haiku scout 漏算，而計畫就建立在它的摘要上**（同一個專案）。同一個檔案裡有 2 處，它只找到 1 處 → scout 改用 Sonnet，只回報位置和實際跑過的搜尋，不下結論；數量和「沒有別的地方用到」由主模型自己 grep 確認。

@@ -147,14 +147,15 @@ context 用量超過 50–60%，或你要離開超過一小時，先 `/handoff` 
 | 你的專案層 | `CLAUDE.local.md` | 每個 session | 指令、目錄地圖、流程、Gotchas | linter 能檢查的規則 |
 | 產品規則 | `.solo/product.md`（由 `CLAUDE.local.md` 匯入） | 每個 session 和每個自訂子代理 | 角色、核心流程、產品規則（P1…）、不做的事；約 120 行以內 | 功能清單、單一功能的規則 |
 | 需求索引 | `.solo/requirements/index.md`（由 `CLAUDE.local.md` 匯入） | 每個 session 和每個自訂子代理 | 每個功能一行：檔名、名稱和關鍵字；以及各檔案的格式 | 規則本身 |
-| 需求 | `.solo/requirements/<功能>.md`、`sources/`、`.solo/questions.md` | prompt hook 或 skill 指到時才讀（§20） | 每個功能目前的規則（編號 · 來源 · 狀態）和 Change log、原樣儲存的來源、待確認問題 | 任務、實作細節 |
+| 需求 | `.solo/requirements/<功能>.md`、`sources/`、`.solo/questions.md` | prompt hook 或 skill 指到時才讀（§20） | 每個功能目前的規則（編號 · 來源 · 狀態）、原樣儲存的來源、待確認問題 | 任務、實作細節、舊值（屬於紀錄，§21） |
 | 架構規則 | `.solo/architecture.md`（由 `CLAUDE.local.md` 匯入） | 每個 session 和每個自訂子代理 | 規則（A1…）、每種改動的標準做法和參考檔案、每個核心決定由哪個模組負責、已知例外（刻意保留的補丁）；約 200 行以內 | 目錄導覽、程式碼本身看得出來的事 |
 | 框架規則 | `.solo/rules/*.md`（由 `CLAUDE.local.md` 匯入） | 每個 session | 框架和語言的規則 | 全專案通用的規則 |
 | 流程 | `~/.claude/skills/*/SKILL.md` | 被呼叫時；只限使用者呼叫的 skill 連描述都不載入 | 做事的步驟 | 專案事實 |
-| 任務狀態 | `.solo/tasks/<slug>/` | SessionStart 自動注入任務卡、目前的 phase 和進度 | spec、plan、progress、證據 | 長期知識 |
+| 任務狀態 | `.solo/tasks/<slug>/` | SessionStart 自動注入任務卡、目前的 phase 和進度 | 進行中任務的 spec、plan、progress、證據 | 長期知識 |
 | 錯誤次數 | `.solo/ledger.json` | 用 CLI 查詢 | 每個錯誤（pattern）的次數、每類的趨勢與最近一條教訓 | 規則本身 |
 | 威脅模型 | `.solo/security.md` | `/secure` 審查時讀取 | 資產、角色、信任邊界、進入點、必須成立的規則、踩過的坑 | 通用的資安建議 |
-| 架構決策 | `.solo/decisions.md` | `/spec` 規劃前讀取 | 決定、理由、放棄的選項 | 實作細節 |
+| 架構決策 | `.solo/decisions.md` | `/spec` 規劃前讀取 | 目前有效的決定：決定、理由、放棄的選項 | 實作細節、已被取代的決定 |
+| 紀錄 | `.solo/history/` | 只在你問起過去、或現況檔回答不了時才讀；`/retro` 讀已出貨任務的量測紀錄（§21） | 決策紀錄、已回答的問題、規則的舊值、已出貨的任務；只往後追加、不修改 | 目前成立的事 |
 | 自動記憶 | `~/.claude/projects/<project>/memory/` | 每個 session 載入 MEMORY.md 前 200 行 | Claude 自己記的便條 | 需要審核的規則 |
 
 自動記憶是 Claude Code 內建的功能。它和 `/learn` 的分工是：自動記憶是 Claude 隨手記的便條，`/learn` 產生的是經過你核准的正式規則。`/refresh` 會提醒你用 `/memory` 檢查自動記憶的大小。
@@ -347,6 +348,7 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 - **Stop hook 會讓每一輪多等幾秒到幾十秒。** 換到的是少一輪「人工發現錯誤、再請 Claude 修正」的來回。
 - **Stop 階段只跑改動旁邊的測試。** Angular 的 `ng test` 沒有像 `vitest related` 那樣沿著 import 找測試的模式，所以 Stop 階段用 `--include` 只跑和改動檔案同名的 spec；import 它的檔案的 spec，要到 full 階段才會跑。.NET 以專案為單位：會用到改動專案的測試專案整個跑。測試專案用到 Testcontainers 的 repo，Stop 階段不跑測試：這種測試需要 Docker，而且每次執行都會重新啟動容器，等於每一輪都要等整套整合測試跑完；如果還是想每一輪都跑，安裝訊息裡有要加的步驟。typecheck 用 `ngc` 而不是 `tsc`，因為只有 `ngc` 會檢查 template；代價是比較慢（見 §15）。`angular.json` 裡有多個專案時，ngc 會對每個專案各跑一次，錯誤訊息的路徑從該專案的資料夾算起。嫌慢的話，可以在 `.solo/config.json` 換回 `tsc --noEmit -p tsconfig.app.json`，但 template 錯誤就要等到 `ng build` 才會被發現。Karma 每次都要啟動瀏覽器：如果 PASS 訊息顯示 `angular/tests` 每輪都很慢，就把它加進 `disabledSteps`，或改用 unit-test builder（Vitest）。
 - **prompt hook 比對的是字，不是意思。** 只有某個功能的關鍵字、或它引用的來源卡號出現在 prompt 裡，hook 才會點出那個功能：沒人列進去的同義詞會漏掉（把它加進該功能的索引行），太短或太常見的關鍵字則會太常點到。它自己從不載入規則，所以漏掉時，只是換成 Claude 自己去找，不會把過時的規則塞進 context（§20）。
+- **紀錄的檢查看的是編號、狀態和日期，不是意思。** 它抓得到已回答、規則卻還在等的問題，紀錄裡沒有、或被取代之後還被引用的決定，以及規則還沒到位的任務；它判斷不了規則的文字有沒有真的寫進答案。決定只用日期引用，所以同一天有好幾筆決定時，只要其中一筆還有效，引用就會通過；用 `grep -r` 搜整個 `.solo/` 也仍然會搜到 history（§21）。
 - **baseline 比對是啟發式的。** 它以錯誤訊息的文字為 key，所以同一個檔案裡訊息完全相同的新錯誤，會被當成舊錯誤。
 - **Bash 權限規則是文字比對，不是安全邊界**（見 §8）。
 - **換行必須是 LF。** 安裝程式用以 `\n` 錨定的 regex 解析模板。git clone 由 `.gitattributes` 保證 LF；用其他方式複製、被轉成 CRLF 的檔案，會讓規則模板的 front matter 剝不乾淨。
@@ -354,7 +356,7 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 - **phase 迴圈和 `/secure` 還沒在真實任務上量過。** 它們是從一個真實專案的紀錄推出來的（見 §17），效果要看 `/ship` 的量測紀錄和 `/retro`。
 - **patch guard 是 regex。** 它只抓得到一行就看得出來的補丁：套件自己的清單（suppression、空的 catch、workaround 註解），以及專案架構規則宣告的 pattern。沒有規則描述的 special case、flag 參數、幾乎照抄的函式沒有這種標記，只能靠 fit check（§19）和 review。
 - **小 phase 不會經過 code review。** 改動低於 `review.minLines`、也沒碰到高風險路徑的 phase，不經 code review 就直接 commit；`/ship` 只審還沒 commit 的改動，所以一個由很多小 phase 組成的任務，可能完全沒經過新 context 的 review；`/phase` 和 `/ship` 的架構比對，是寫程式的同一個 session 在審自己。regex 抓不到的語意補丁，正是要靠這種 review 才抓得到。把門檻改成「上次 review 之後累計的行數」、而不是每個 phase 各算，可以補上這個缺口；目前還沒做。
-- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過，2026-10-23 加入相關測試後的 102 項在 macOS（Node 26）上通過，2026-10-27 加入 Angular 逐專案 typecheck 後的 103 項，以及同一天加入需求這一層（§20）後的 115 項也通過；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。macOS 只跑過 selftest，以及 Stop 階段相關測試的人工檢查。
+- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過，2026-10-23 加入相關測試後的 102 項在 macOS（Node 26）上通過，2026-10-27 加入 Angular 逐專案 typecheck 後的 103 項，以及同一天加入需求這一層（§20）後的 115 項也通過，2026-11-03 加入紀錄這一層（§21）後的 132 項也通過；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。macOS 只跑過 selftest，以及 Stop 階段相關測試的人工檢查。
 - **能省多少額度，目前沒有量化數據。** 請用 `/usage` 的 attribution 和 statusline 自己量。
 - **Claude Code 變化很快。** 套件用到的功能多在 v2.1.2xx 之後才有，安裝前先 `claude update`。
 - **Anthropic 公布的數字**（80% 的合併程式碼、每人 8 倍的合併量、200% 的產出成長）多數是自我報告，而且以行數計算。這個架構不追求這些數字，也不用程式碼行數當指標。
@@ -530,9 +532,9 @@ selftest 涵蓋 engine 的部分：patch guard 只看改動的行、擋一次的
 
 ### 20.2 每個 session 只有索引，規則用到時才讀
 
-- **一個功能一份檔案**，`.solo/requirements/<功能>.md`：列出目前成立的規則，一行一條，`- <編號> <規則> · <來源> · done | todo | open Q<n>`，再加一段記錄舊值的 Change log。編號（每個功能一個前綴加數字）讓任務卡、待確認問題和 review 都能指到同一條規則；狀態說明程式做到了沒；來源說明是誰要求的。規則直接原地修改，所以這份檔案讀起來永遠是現況。
+- **一個功能一份檔案**，`.solo/requirements/<功能>.md`：列出目前成立的規則，一行一條，`- <編號> <規則> · <來源> · done | todo | open Q<n>`；舊值記在 `.solo/history/requirements/<功能>.md`（§21）。編號（每個功能一個前綴加數字）讓任務卡、待確認問題和 review 都能指到同一條規則；狀態說明程式做到了沒；來源說明是誰要求的。規則直接原地修改，所以這份檔案讀起來永遠是現況。
 - **原樣儲存的來源**，`sources/<卡號>.md`，只往後追加、不修改：卡片改了就加一段新的、帶日期的內容，由 `/intake` 跟上一段比對。這補上了私人檔案不在 git 裡、沒有歷史的缺口，又不用另外開一個 repo。
-- **待確認問題**，`.solo/questions.md`，格式沿用同一個專案自己長出來的寫法：問題、暫定做法、該問誰、影響哪些規則。等待答案的規則標成 `open Q<n>`。
+- **待確認問題**，`.solo/questions.md`，格式沿用同一個專案自己長出來的寫法：問題、暫定做法、該問誰、影響哪些規則。等待答案的規則標成 `open Q<n>`；答案寫進那些規則之後，問題就搬到 `.solo/history/questions.md`。
 - **索引**，`index.md`，是每個 session 唯一會載入的部分：每個功能一行，附上大家實際用的稱呼（畫面名稱、卡片上的用詞、程式名稱），再加上各檔案的格式，讓任何一個 session 記下的需求都長得一樣。這正是 Anthropic 描述 Claude Code 本身的混合做法：少量內容一開始就載入，其餘透過檔案路徑這類輕量的識別資訊，用到時才讀。Claude Code 自己的 auto memory 也是這個形狀：`MEMORY.md` 一條一行，主題檔需要時才讀。
 
 取用不靠模型記得要去查：
@@ -547,7 +549,7 @@ selftest 涵蓋 engine 的部分：patch guard 只看改動的行、擋一次的
 - 提到還沒有快照的卡號時，prompt hook 會提醒你跑 `/intake`。卡號前綴是從已經存下來的快照學來的，所以 `UTF-8` 永遠不會被當成卡號。
 - `/handoff` 是 `/clear` 前的那一步，會先把這個 session 確定下來的需求寫下來，再寫進度。
 
-每次編輯這些檔案都會跑 `requirements.mjs`，exit code 2 會把結果直接交回給 Claude：索引裡沒有的功能檔、或沒有關鍵字的索引行（兩者都會讓規則找不到）、重複使用的編號、沒有狀態的規則，以及問題已經回答、規則卻還標著 `open`。
+每次編輯這些檔案都會跑 `requirements.mjs`，exit code 2 會把結果直接交回給 Claude：索引裡沒有的功能檔、或沒有關鍵字的索引行（兩者都會讓規則找不到）、重複使用的編號、沒有狀態的規則，以及問題已經回答、規則卻還標著 `open`。紀錄的檢查見 §21。
 
 ### 20.3 沒有採用的做法
 
@@ -555,11 +557,63 @@ selftest 涵蓋 engine 的部分：patch guard 只看改動的行、擋一次的
 - **全部寫進 `product.md`。** 它每個 session 都會載入，功能細節會把全產品層級的規則淹沒。
 - **`.claude/rules/` 裡的 path-scoped rules。** 它是原生機制，讀到符合的檔案時才載入；但需求在任何程式碼出現之前就重要了，而且套件不碰團隊的 `.claude/` 資料夾。
 - **每個功能一個 skill。** 每個 skill 的描述都會常駐，清單會跟著產品一起長，而且 skill 是用來放流程的。
-- **在 `.solo/` 裡另外開一個私人 git repo。** Change log 和只追加的來源已經留下需要的歷史；多一個 repo，就多一個要保持同步的東西。
+- **在 `.solo/` 裡另外開一個私人 git repo。** `.solo/history/` 裡的舊值和只追加的來源已經留下需要的歷史；多一個 repo，就多一個要保持同步的東西。
 
 ### 20.4 驗證過的與沒驗證的
 
 selftest 涵蓋 engine 和安裝程式（見 README）。人工檢查：2026-10-27 用 Claude Code 2.1.311 在丟棄式 repo 裡跑 `claude -p`。問存款單每頁印幾筆，Claude 讀了 prompt hook 點出的檔案，回答規則的 25 筆（還沒實作），而不是程式裡的 36；對話中順口說出的需求，在改任何程式之前就變成一條帶待確認問題的規則；提到沒有快照的卡號，Claude 就跑了 `/intake`；對貼上的卡片跑 `/intake`，會存下原文、新增兩條規則、在沒變的規則上補上卡號，並在索引加一個關鍵字。還沒量過的：真實專案的規則能不能在幾週內一直保持最新，以及只靠關鍵字多常會找不到正確的檔案。
+
+## 21. 紀錄和現況分開（2026-11）
+
+### 21.1 什麼在變大，代價是什麼
+
+一個真實專案用了這套套件大約十天之後，從它的 session 紀錄量到下面的數字（2026-10-19 到 11-02；token 是從字元數估的，沒有用真的 tokenizer）：
+
+- 每個 session 都會載入的那一層（`CLAUDE.local.md` 和它匯入的檔案）翻了一倍，從約 6.4K 變成 13.5K token；光是 `architecture.md` 就從 4.0K 變成 8.7K，卻仍然在 200 行的目標以內，因為它平均每行 141 字元。每個自訂子代理也都會載入這一層，test-author 開場的 context 裡約有 45% 是它。
+- 用到才讀的檔案，把紀錄也留在檔案裡。`decisions.md` 有 32 筆，其中 11 筆取代或修改了更早的決定，而被取代的那幾筆仍然整段留著（存款單從 PDF 改成 Excel 又改回 PDF，PDF 函式庫從 SkiaSharp 換到 PdfPig 再換到 PDFsharp）；`questions.md` 的 67 題裡有 40 題已經回答，卻用刪除線留著；Change log 佔了功能檔的 37%；18 個任務資料夾放著約 190K token 的任務卡和計畫。
+- 這些檔案多半是整份讀進來的（Read、`cat`）；以字元計，main session 裡工具回傳的內容約四分之一來自 `.solo/`。讀進來的東西會留在 context 裡直到 `/clear`，之後每一次呼叫都會再送一次，而 23 個 session 裡有 14 個超過 600K token。
+
+比 token 更要緊的代價，是把紀錄當成現況來讀。整份讀的時候，可以順著「取代…」的鏈條推回現在的決定；只讀一段的時候（`grep`、`sed -n`，這兩種寫法在那些 session 裡都很常見），被取代的決定看起來就像現況。ledger 的 65 筆裡沒有這種錯誤，所以這是機制上的風險，不是已經發生的失敗。
+
+### 21.2 現況檔和紀錄
+
+解法和 §20 用在規則上的一樣：現況檔原地修改，讀起來就是目前成立的事；不再成立的內容追加到紀錄裡，而沒有任何預設流程會讀紀錄。所有紀錄都放在同一個地方，`.solo/history/`：
+
+| 紀錄 | 現況檔 | 紀錄檔 | 由誰搬 |
+|---|---|---|---|
+| 決定 | `decisions.md`：目前有效的 | `history/decisions.md`：每個決定當時的原文 | `/learn`、`/product`、`/spec`，在做出或改變決定的時候 |
+| 已回答的問題 | `questions.md`：還沒回答的 | `history/questions.md`：劃掉的那行和答案 | `/intake`、`/handoff` |
+| 規則的舊值 | `requirements/<功能>.md` | `history/requirements/<功能>.md` | `/intake`、`/spec`、`/ship` |
+| 已出貨的任務 | `tasks/<slug>/` | `history/tasks/<slug>/` | `/ship`，透過 `requirements.mjs archive` |
+
+這需要的是另一個檔案，不是一個標記：留在現況檔裡的刪除線或「已取代」標籤，仍然會被每一次整份讀檔載入、被每一次 grep 搜到。
+
+### 21.3 不留落差：先寫進現況，再搬
+
+紀錄離開讀取路徑之後，現況檔就是唯一的來源，所以只存在紀錄裡的事實，之後的每個 session 都會看不到。這個落差不是搬移造成的，它本來就存在。在同一個專案裡，一個功能檔只有一條規則，而這個功能的上限（5 MB、1,000 筆）和驗證規則只寫在兩個舊的任務資料夾和決策紀錄裡：問到上限時，session 要剛好也讀了那些資料夾，或去翻程式，才找得到。紀錄留在現況檔裡，只是讓這種找到變成碰運氣。
+
+所以搬移的那一刻就是檢查點：紀錄要等目前還成立的內容寫進現況檔之後才能搬，而工具檢查它看得到的部分。`requirements.mjs` 在每次編輯這些檔案後執行，也可以單獨執行：
+
+- 還留在 `questions.md` 的已回答問題、規則還標著 `open Q<n>` 的已搬移問題、`affects` 沒有列出任何規則（或列了一條不存在的規則；`affects: none` 也算回答）的已搬移問題，以及重複使用的問題編號；
+- 還留在功能檔裡的 Change log；
+- 在 `decisions.md` 裡、紀錄卻沒有的決定，以及日期已經沒有有效決定的「decisions <日期>」引用（在 `CLAUDE.local.md`、`product.md`、`architecture.md`、功能檔或任務卡裡）；
+- `archive` 只在任務卡引用的每條規則都存在、而且沒有一條還是 `todo (<slug>)` 時才搬；完全沒有引用規則的任務卡（像 §20 之前寫的那些）會被擋下，直到它的規則寫進功能檔。
+
+工具看不到的部分，交給已經有的核准點：規則的文字有沒有真的寫進答案（`/intake` 會回報它改了哪些規則），以及只被部分取代的決定，還成立的部分有沒有留下來（`/learn` 會先給你看 diff）。Claude 知道自己缺了什麼的情況，`CLAUDE.local.md` 要求它先搜 history 再說不知道；它不知道自己缺了什麼的情況，只能靠上面的檢查。
+
+完整不代表所有東西都要寫進每個 session 都會載入的檔案；`architecture.md` 每個 session 和子代理都會載入。完整的意思是：每一個目前成立的事實，都有一個現況檔記錄它，而常駐的檔案指得到那裡，和需求索引與功能檔的分工一樣。
+
+### 21.4 取捨
+
+- 用 `grep -r` 搜整個 `.solo/` 時仍然會搜到 history。路徑本身說明那是紀錄，而這種搜尋很少（那 23 個 session 裡只有 46 次），所以沒有為它加規則。
+- 讀功能檔時看不到最近改了什麼。規則的 `todo (<任務>)` 仍然說明程式還沒跟上，進行中任務的任務卡也還有自己的 Change log，SessionStart 會帶入。
+- 決定只用日期引用（§13）。
+- prompt hook 用功能檔引用的卡號把卡片對到功能，所以它也會去讀功能的舊值：規則被後來的卡片改寫過的舊卡，只會在那裡被引用。
+- 每次搬移都多一個步驟，發生在上表的時間點。更早安裝套件的專案，在搬一次之前，紀錄都還留在現況檔裡：安裝程式會用 `decisions.md` 的內容建立決策紀錄，改寫它自己寫在 `decisions.md`、`questions.md` 和需求索引裡的那幾行，並印出還有多少紀錄要搬；搬完之前，每次編輯這些檔案都會列出它們。
+
+### 21.5 驗證過的與沒驗證的
+
+selftest 涵蓋每一項檢查、archive 的關卡、prompt hook 到 history 裡找卡號，以及安裝程式建立決策紀錄、更新那幾行和第二次執行（132 項，2026-11-03）。另外把那個真實專案的紀錄複製一份，做完機械性的搬移再過關卡，原本的檔案沒有動：檢查剛好只列出 13 題沒有 `affects` 的已回答問題；關卡搬走 11 個已出貨的任務，擋下 5 個任務卡沒有引用任何規則的任務（另外 2 個從來沒有出貨）。這就是 §21.3 預期的落差清單。還沒量過的：搬完之後，session 讀進來的東西有沒有變少、有沒有拿到正確的現況決定；用同樣的 session 紀錄分析，一週後就能看出來。
 
 ## 參考來源
 

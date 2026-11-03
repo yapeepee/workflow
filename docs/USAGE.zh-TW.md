@@ -17,7 +17,7 @@
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # 應該顯示 115/115 passed
+node selftest.mjs              # 應該顯示 132/132 passed
 node install.mjs --user-only   # skills、子代理、狀態列、個人 CLAUDE.md → ~/.claude
 ```
 
@@ -140,15 +140,28 @@ L（跨模組，或超過一天）
   - DS1 一次匯出一個 Excel 檔，每家銀行一個工作表 · PROJ-48 · done (deposit-slip)
   - DS2 每頁 25 筆 · PROJ-52 · todo
   - DS3 存款日期留空 · PROJ-48 · open Q31
-
-  ## Change log
-  - 2026-10-27 · PROJ-52 · DS2 每頁 36 → 25 筆 · DS2
   ```
-  狀態說明程式做到了沒：`done (<任務>)`、`todo (<任務>)`，或在 `.solo/questions.md` 的那個問題還沒回答前標成 `open Q<n>`。
+  狀態說明程式做到了沒：`done (<任務>)`、`todo (<任務>)`，或在 `.solo/questions.md` 的那個問題還沒回答前標成 `open Q<n>`。規則原地修改，舊值記在 `.solo/history/requirements/deposit-slip.md`（`- 2026-10-27 · PROJ-52 · DS2 每頁 36 → 25 筆 · DS2`），所以讀規則時不會連歷史一起載入。
 - **怎麼送到 Claude 手上**：每個 session 只載入 `index.md`（一個功能一行，附上大家實際用的稱呼）。prompt 提到某個功能的關鍵字、或它的規則引用的卡號時，prompt hook 會告訴 Claude 該讀哪個檔案，規則到這時才載入。`/spec` 會先讀需求涉及的功能檔，把新增或改變的規則寫進功能檔，再寫任務卡，驗收條件會標出規則編號；`/ship` 把已證明的規則標成 done。
-- **每次編輯都會檢查**：索引裡沒有的功能檔、沒有關鍵字的索引行、重複的編號、沒有狀態的規則，或問題已經回答、規則卻還標著 `open`，都會立刻交回給 Claude。你也可以自己跑同樣的檢查：`node .solo/engine/requirements.mjs`。
+- **每次編輯都會檢查**：索引裡沒有的功能檔、沒有關鍵字的索引行、重複的編號、沒有狀態的規則，或問題已經回答、規則卻還標著 `open`，都會立刻交回給 Claude；放錯地方的紀錄也一樣（見下一節）。你也可以自己跑同樣的檢查：`node .solo/engine/requirements.mjs`。
 - **既有專案**：從正在做的功能開始。對它們來源的那張卡跑 `/intake`，或對舊的任務卡跑（`/intake .solo/tasks/<slug>/spec.md`，並說明這個任務已經出貨，規則就會從 `done` 開始）。
 - **hook 找不找得到，看關鍵字**：你提到某個功能、Claude 卻沒找到時，把你用的那個詞加進該功能的索引行。
+
+### 紀錄：`.solo/history/`
+
+現況檔記的是目前成立的事；`.solo/history/` 留著以前成立的事，沒有任何預設流程會讀它。紀錄留在現況檔裡的時候，每次讀那些檔案都會連紀錄一起讀：規則的舊值、已回答的問題、被取代的決定、做完的任務卡。
+
+| 紀錄 | 現況檔（照常讀取） | 搬到 | 什麼時候 |
+|---|---|---|---|
+| 決定 | `decisions.md`：目前有效的決定 | `history/decisions.md`：每個決定當時的原文 | 做出決定時就記進紀錄；決定改變時，取代 `decisions.md` 裡的那一筆 |
+| 已回答的問題 | `questions.md`：還沒回答的問題 | `history/questions.md`：劃掉的那行和答案 | 答案寫進它影響的規則之後（`/intake`、`/handoff`） |
+| 規則的舊值 | `requirements/<功能>.md`：規則 | `history/requirements/<功能>.md` | 規則改變或刪除時（`/intake`、`/spec`、`/ship`） |
+| 已出貨的任務 | `tasks/<slug>/`：進行中的任務 | `history/tasks/<slug>/` | `/ship` 結束時，透過 `node .solo/engine/requirements.mjs archive <slug>` |
+
+- **還成立的內容寫下來之前，什麼都不搬。** 檢查會抓工具看得到的部分：還留在 `questions.md` 的已回答問題、規則還標著 `open Q<n>` 的已搬移問題、沒有列出任何規則的已搬移問題（`affects: <編號>`，或 `affects: none`）、還留在功能檔裡的 Change log、在 `decisions.md` 裡但紀錄裡沒有的決定，以及日期已經沒有有效決定的「decisions <日期>」引用（在 `CLAUDE.local.md`、`product.md`、`architecture.md`、功能檔或任務卡裡）。任務卡引用的規則還不存在、或還是 `todo (<slug>)`，以及任務卡完全沒有引用規則時，`archive` 都會拒絕搬。
+- **它看不到的部分**：規則的文字有沒有真的寫進答案，以及只被部分取代的決定，還成立的部分有沒有留下來。這兩件交給你本來就會做的核准：`/intake` 會回報它改了哪些規則，`/learn` 改 decisions 之前會先給你看 diff。
+- **什麼時候讀紀錄**：你問起過去，或現況檔回答不了問題時，Claude 會先搜 history，再說不知道。`/retro` 也從這裡讀已出貨任務的量測紀錄。裡面的東西只往後追加、不修改。
+- **在 `.solo/history/` 出現之前（2026-11）安裝的專案**：用 `--force` 重新安裝。安裝程式會把 `decisions.md` 的內容複製進決策紀錄，更新套件自己寫在 `decisions.md`、`questions.md` 和需求索引裡的那幾行（你寫的內容不動），並印出還有多少紀錄留在現況檔裡。下一個任務開始前，在那個 repo 裡請 Claude：「照 USAGE 的說明把紀錄搬到 .solo/history/：Change log、已回答的問題，以及已經不成立的決定；然後跑 `node .solo/engine/requirements.mjs archive --shipped`」。搬完之前，每次編輯這些檔案都會列出還要搬的紀錄。搬完之後檢查還列出來的，就是要補的落差：沒有 `affects` 的問題，或任務卡沒有引用任何規則的任務（`/intake .solo/tasks/<slug>/spec.md`，並說明這個任務已經出貨，再 `archive <slug>`）。
 
 ### 做到一半要加或改需求
 
@@ -158,7 +171,7 @@ L（跨模組，或超過一天）
 2. **會改變範圍或驗收條件**：Claude 先在任務卡的 Change log 記一行，修改受影響的驗收條件和對應的測試，再重排還沒開始的 phase。目前的 phase 會先做完、commit，除非新需求讓它白做。
 3. **其實是一個新功能**：Claude 把它記進 `.solo/inbox.md`，之後再用 `/spec` 處理，不打斷目前的 phase。
 
-Claude 不能自己修改驗收條件，只能提議、等你同意。需求變更時，也會一起更新 `.solo/requirements/` 裡的那條規則，並在 Change log 記一行；改到全產品層級的規則時，還會更新 `product.md` 和 `decisions.md`。新 session 會自動帶入 Change log，所以 `/clear` 之後也不會忘記。
+Claude 不能自己修改驗收條件，只能提議、等你同意。需求變更時，也會一起改寫 `.solo/requirements/` 裡的那條規則，並把舊值記進 `.solo/history/requirements/`；改到全產品層級的規則時，還會更新 `product.md` 和 `decisions.md`。新 session 會自動帶入 Change log，所以 `/clear` 之後也不會忘記。
 
 ### 改動放不進現有結構時
 
@@ -211,7 +224,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 - Claude 發現和任務無關的問題時，會記進 `.solo/inbox.md`，不會當場處理。
 - 開新 session、`/clear` 或 compact 之後，目前的任務卡（含 Change log）、目前的 phase 和進度會自動載入。
 - prompt 提到某個有需求檔的功能時（出現它的關鍵字，或它的規則引用的卡號），Claude 會被告知回答前該讀哪個檔案；規則本身不會被載入。還沒有快照的卡號，會提醒你 `/intake`。
-- Claude 編輯 `.solo/requirements/` 或 `.solo/questions.md` 時會立刻檢查，有問題就直接交回給 Claude。
+- Claude 編輯需求、`questions.md`、`decisions.md`、`product.md`、`architecture.md`、任務卡或 `.solo/history/` 裡的紀錄時會立刻檢查，有問題就直接交回給 Claude。
 - 每個 session 和每個自訂子代理都會載入 `.solo/product.md`、`.solo/architecture.md` 和需求索引 `.solo/requirements/index.md`（由 `CLAUDE.local.md` 匯入）；內建的 `/code-review` 也會看到它們。`product.md` 和 `architecture.md` 還沒寫的時候，它們只有兩行，提示你用哪個指令建立。
 - 狀態列一直顯示：`Opus · ctx 34% · 5h 23% (resets 14:00) · 7d 41% · main* · task:login-form`。
 
@@ -229,7 +242,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 |---|---|---|
 | `~/.claude/skills/`、`~/.claude/agents/` | 16 個 skill、4 個子代理 | 只有你；不在任何 repo 裡 |
 | `~/.claude/CLAUDE.md`、`~/.claude/solo-statusline.mjs` | 個人偏好、額度狀態列 | 只有你 |
-| `<repo>/.solo/` | engine、`config.json`、`rules/`、`ledger.json`、`decisions.md`、`inbox.md`、`product.md`（產品規則）、`architecture.md`（架構規則與標準做法）、`requirements/`（索引、一個功能一份檔案、`sources/`）、`questions.md`（待確認的需求問題）、`architecture-review-*.md`（健檢報告）、`security.md`（威脅模型）、任務狀態、log、baseline | 只有你（被 `.git/info/exclude` 排除） |
+| `<repo>/.solo/` | engine、`config.json`、`rules/`、`ledger.json`、`decisions.md`、`inbox.md`、`product.md`（產品規則）、`architecture.md`（架構規則與標準做法）、`requirements/`（索引、一個功能一份檔案、`sources/`）、`questions.md`（待確認的需求問題）、`architecture-review-*.md`（健檢報告）、`security.md`（威脅模型）、任務狀態、`history/`（紀錄：決策紀錄、已回答的問題、規則的舊值、已出貨的任務）、log、baseline | 只有你（被 `.git/info/exclude` 排除） |
 | `<repo>/CLAUDE.local.md` | 你對這個專案的指令 | 只有你（Claude Code 官方的個人檔名，同樣被排除） |
 | `<repo>/.claude/settings.local.json` | hooks、模型、權限 | 只有你（Claude Code 官方的個人設定檔，同樣被排除） |
 | `<repo>/.worktreeinclude` | 讓 `claude -w` 的 worktree 也拿到上面這些私有檔案 | 只有你（被排除；團隊已有這個檔案時不會建立） |
@@ -237,7 +250,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 | `<repo>/.git/info/exclude` | 上面這些路徑的排除規則（附加一段 `# solo-ai-team`） | 只有你（在 `.git/` 裡，git 從不 commit 或 push 它） |
 
 - 團隊之後如果 commit 了自己的 `CLAUDE.md`、`.claude/settings.json` 或 `.claude/skills/`，你照常 pull 不會衝突，兩邊的設定同時生效。
-- 代價：私有檔案不在 git 裡，沒有版本紀錄，也不會跟著你換電腦或重新 clone。`CLAUDE.local.md`、`.solo/product.md`、`.solo/architecture.md`、`.solo/requirements/`、`.solo/questions.md`、`.solo/decisions.md`、`.solo/ledger.json` 累積了內容之後，偶爾自己備份一份。
+- 代價：私有檔案不在 git 裡，沒有版本紀錄，也不會跟著你換電腦或重新 clone。`CLAUDE.local.md`、`.solo/product.md`、`.solo/architecture.md`、`.solo/requirements/`、`.solo/questions.md`、`.solo/decisions.md`、`.solo/history/`、`.solo/ledger.json` 累積了內容之後，偶爾自己備份一份。
 - git 把被 ignore 的檔案視為可以覆蓋：萬一隊友 commit 了同名的 `CLAUDE.local.md` 或 `.claude/settings.local.json`，你 `git pull` 時 git 會直接用他的版本蓋掉你的，不會提示。所以每次開 session 時，套件都會把這兩個檔案備份到 `.solo/backup/`；發現它們變成被追蹤的檔案時，會請 Claude 在第一句話告訴你，並且不再修改它們。
 - Claude 在你要求下改的程式碼（功能、修 bug、測試）當然會留在工作目錄裡，這是工作本身；它們會出現在 `git status`，要不要 commit 由你決定。
 
@@ -245,7 +258,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 
 安裝程式會看最近 200 個 commit：只要有不是你（依 `git config user.email` 判斷）的作者，就當成共用 repo，只有一位同事在寫的專案也算。也可以用 `--shared` 或 `--personal` 直接指定。安裝程式最後會印出 `Mode: shared repo` 或 `Mode: personal repo`。共用 repo 裡：
 
-- `/ship` 預設是 `manual`：跑完檢查和 review 之後，只把檔案清單、commit 計畫和 PR 說明寫進 `.solo/tasks/<slug>/ship.md`，不執行任何會寫入的 git 指令。想讓 Claude 代勞，要明確下 `/ship commit`、`/ship pr` 或 `/ship direct`，而且 commit、push 仍然會先問你。
+- `/ship` 預設是 `manual`：跑完檢查和 review 之後，只把檔案清單、commit 計畫和 PR 說明寫進 `ship.md`（最後會跟著任務搬到 `.solo/history/tasks/<slug>/`），不執行任何會寫入的 git 指令。想讓 Claude 代勞，要明確下 `/ship commit`、`/ship pr` 或 `/ship direct`，而且 commit、push 仍然會先問你。
 - `/phase` 在每個 phase 結束時，只把這個 phase 的 commit（檔案和訊息）寫進 `ship.md`，請你 commit 之後才做下一個 phase。
 - `/sweep` 不 commit、不切分支，把每一組刪除和建議的 commit 訊息記在 `.solo/` 裡。
 - 編輯後的自動格式化只保留落在改動附近的結果。格式化工具如果會改到沒人動過的行，檔案就還原成格式化前的內容，避免一行修改變成整個檔案的 diff。

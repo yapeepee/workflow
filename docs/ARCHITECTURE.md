@@ -149,14 +149,15 @@ The principle: the more often a layer is loaded, the shorter it must be; the mor
 | Your project layer | `CLAUDE.local.md` | Every session | Commands, a directory map, workflow, Gotchas | Rules a linter can check |
 | Product rules | `.solo/product.md` (imported by `CLAUDE.local.md`) | Every session and every custom subagent | Roles, core flows, product rules (P1…), what it does not do; about 120 lines at most | A feature list, one feature's rules |
 | Requirements index | `.solo/requirements/index.md` (imported by `CLAUDE.local.md`) | Every session and every custom subagent | One line per feature: its file, name and keywords; the formats | The rules themselves |
-| Requirements | `.solo/requirements/<feature>.md`, `sources/`, `.solo/questions.md` | When the prompt hook or a skill points to them (§20) | Each feature's rules as they stand now (id · source · status) and Change log, the sources as received, open questions | Tasks, implementation details |
+| Requirements | `.solo/requirements/<feature>.md`, `sources/`, `.solo/questions.md` | When the prompt hook or a skill points to them (§20) | Each feature's rules as they stand now (id · source · status), the sources as received, open questions | Tasks, implementation details, old values (records, §21) |
 | Architecture rules | `.solo/architecture.md` (imported by `CLAUDE.local.md`) | Every session and every custom subagent | Rules (A1…), the recipe and reference file for each kind of change, the module that owns each core decision, known deviations (patches kept on purpose); about 200 lines at most | A directory tour, anything the code already shows |
 | Framework rules | `.solo/rules/*.md` (imported by `CLAUDE.local.md`) | Every session | Framework and language rules | Rules for the whole project |
 | Workflows | `~/.claude/skills/*/SKILL.md` | When called; for user-invoked-only skills, not even the description is loaded | Steps for doing things | Project facts |
-| Task state | `.solo/tasks/<slug>/` | SessionStart injects the task card, the current phase and progress | spec, plan, progress, evidence | Long-term knowledge |
+| Task state | `.solo/tasks/<slug>/` | SessionStart injects the task card, the current phase and progress | spec, plan, progress, evidence of the tasks in progress | Long-term knowledge |
 | Mistake counts | `.solo/ledger.json` | Queried through the CLI | Count per mistake (pattern), trend per category, and the latest lesson | The rules themselves |
 | Threat model | `.solo/security.md` | Read by `/secure` during a review | Assets, roles, trust boundaries, entry points, rules that must hold, pitfalls | Generic security advice |
-| Architecture decisions | `.solo/decisions.md` | Read by `/spec` before planning | Decision, reason, rejected options | Implementation details |
+| Architecture decisions | `.solo/decisions.md` | Read by `/spec` before planning | The decisions in effect: decision, reason, rejected options | Implementation details, replaced decisions |
+| Records | `.solo/history/` | Only when you ask about the past, or when the current files leave a question open; `/retro` reads the shipped tasks' metrics (§21) | The decision log, answered questions, the old values of rules, shipped tasks; appended, never edited | What holds now |
 | Auto memory | `~/.claude/projects/<project>/memory/` | First 200 lines of MEMORY.md, every session | Notes Claude keeps for itself | Rules that need your review |
 
 Auto memory is a built-in Claude Code feature. The split with `/learn` is this: auto memory holds the notes Claude jots down for itself, while `/learn` produces formal rules you have approved. `/refresh` reminds you to check the size of auto memory with `/memory`.
@@ -349,6 +350,7 @@ Existing skills can coexist. A design-reference skill can suggest UI directions 
 - **The Stop hook adds seconds to tens of seconds to each turn.** In exchange you skip a round of "find the error by hand, then ask Claude to fix it".
 - **The Stop stage runs only the tests next to the change.** Angular's `ng test` has no mode like `vitest related` that follows imports, so the Stop stage uses `--include` to run the specs that share a changed file's name; the specs of files that import it run only in the full stage. .NET works per project: the test projects that reference a changed project run whole. A repo whose test projects use Testcontainers gets no tests in the Stop stage: they need Docker and start their containers afresh on every run, so each turn would wait for a whole integration suite; the install note gives the step to add if you want them anyway. The typecheck uses `ngc` rather than `tsc` because only `ngc` checks templates; the cost is speed (see §15). With several projects in `angular.json`, ngc runs once per project, and its error paths start at that project's folder. If it's too slow, switch back to `tsc --noEmit -p tsconfig.app.json` in `.solo/config.json`, but then template errors surface only at `ng build`. Karma starts a browser on every run: if the PASS line shows `angular/tests` is slow on every turn, add it to `disabledSteps`, or move to the unit-test builder (Vitest).
 - **The prompt hook matches words, not meaning.** It names a feature only when one of its keywords, or a source key it cites, appears in the prompt: a synonym nobody listed is missed (add it to the feature's index line), and a short or common keyword names the file too often. It never loads rules by itself, so a miss leaves the lookup to Claude rather than putting stale rules in context (§20).
+- **The record checks see ids, statuses and dates, not meaning.** They catch an answered question whose rule still waits, a decision missing from the log or cited after it was replaced, and a task whose rules are not in place; they cannot tell whether a rule's wording carries the answer. A decision is cited by its date alone, so citing one of several made that day passes while any of them holds, and a `grep -r` over `.solo/` still reaches the history (§21).
 - **Baseline matching is heuristic.** It is keyed by the text of the error message, so a new error in the same file with exactly the same message is treated as an old one.
 - **Bash permission rules are text matching, not a security boundary** (see §8).
 - **Line endings must be LF.** The installer parses templates with `\n`-anchored regexes. For git clones, `.gitattributes` guarantees LF; a file copied some other way and converted to CRLF keeps the rules templates' front matter from being stripped.
@@ -356,7 +358,7 @@ Existing skills can coexist. A design-reference skill can suggest UI directions 
 - **The phase loop and `/secure` have not been measured on real tasks yet.** They were derived from one real project's records (see §17); whether they work will show in `/ship`'s metrics line and in `/retro`.
 - **The patch guard is a regex.** It catches the patches that show on one line: the kit's own list (suppressions, empty catches, workaround comments) and the patterns the project's architecture rules declare. A special case no rule describes, a flag parameter or a near-copy of a function leaves no such mark; those rely on the fit check (§19) and on review.
 - **Small phases skip code review.** A phase under `review.minLines` that touches no risky path is committed without a code review, and `/ship` reviews only work that is still uncommitted, so a task made of many small phases can ship without any fresh-context review; the architecture comparison in `/phase` and `/ship` is done by the session that wrote the code. Semantic patches, the kind no regex sees, rely on exactly that review. Measuring the threshold against the lines changed since the last review, instead of per phase, would close the gap; it is not built yet.
-- **Scope of verification.** The selftest passed on Linux when the kit was built (67 checks at the time), all 82 checks passed natively on Windows 11 and on Linux on 2026-09-29, the 89 that include the patch guard passed natively on Windows 11 on 2026-10-02, the 102 that include related tests passed on macOS (Node 26) on 2026-10-23, the 103 that include the per-project Angular typecheck on 2026-10-27, and the 115 that include the requirements (§20) the same day; CI runs every check on every push on Ubuntu and Windows × Node 18/22. The full workflow was also run on a real TypeScript project (eslint, tsc, vitest, Prettier) and on an Angular 22 project (§15). On macOS, only the selftest and the hand checks of the Stop stage's related tests have been run.
+- **Scope of verification.** The selftest passed on Linux when the kit was built (67 checks at the time), all 82 checks passed natively on Windows 11 and on Linux on 2026-09-29, the 89 that include the patch guard passed natively on Windows 11 on 2026-10-02, the 102 that include related tests passed on macOS (Node 26) on 2026-10-23, the 103 that include the per-project Angular typecheck on 2026-10-27, and the 115 that include the requirements (§20) the same day, and the 132 that include the records (§21) on 2026-11-03; CI runs every check on every push on Ubuntu and Windows × Node 18/22. The full workflow was also run on a real TypeScript project (eslint, tsc, vitest, Prettier) and on an Angular 22 project (§15). On macOS, only the selftest and the hand checks of the Stop stage's related tests have been run.
 - **How much usage it saves is not yet quantified.** Measure it yourself with the attribution in `/usage` and the statusline.
 - **Claude Code changes fast.** Most features the kit relies on arrived after v2.1.2xx; run `claude update` before installing.
 - **Anthropic's published figures** (80% of merged code, 8× merges per person, 200% output growth) are mostly self-reported and counted in lines. This architecture doesn't chase them and doesn't use lines of code as a metric.
@@ -532,9 +534,9 @@ That is two failures with different fixes. Capture: a requirement that is never 
 
 ### 20.2 An index in every session, the rules on demand
 
-- **One file per feature**, `.solo/requirements/<feature>.md`: the rules as they stand now, one line each, `- <ID> <rule> · <source> · done | todo | open Q<n>`, and a Change log with the old values. The id (a prefix per feature and a number) lets a task card, a question or a review point at a rule; the status says whether the code does it yet; the source says who asked for it. A rule changes in place, so the file always reads as the current truth.
+- **One file per feature**, `.solo/requirements/<feature>.md`: the rules as they stand now, one line each, `- <ID> <rule> · <source> · done | todo | open Q<n>`; their old values go to `.solo/history/requirements/<feature>.md` (§21). The id (a prefix per feature and a number) lets a task card, a question or a review point at a rule; the status says whether the code does it yet; the source says who asked for it. A rule changes in place, so the file always reads as the current truth.
 - **Sources as received**, `sources/<key>.md`, appended and never edited: a changed card gets a new dated section, which `/intake` compares with the last one. That is the history a private file outside git would otherwise lack, without a second repository.
-- **Open questions**, `.solo/questions.md`, in the format that grew on the same project: the question, the provisional behavior, whom to ask, the rules it affects. A rule waiting for an answer says `open Q<n>`.
+- **Open questions**, `.solo/questions.md`, in the format that grew on the same project: the question, the provisional behavior, whom to ask, the rules it affects. A rule waiting for an answer says `open Q<n>`; once the answer is in those rules, the question moves to `.solo/history/questions.md`.
 - **The index**, `index.md`, is the only part every session loads: one line per feature with the words people use for it (screen names, the card's wording, code names), and the formats, so a requirement captured in any session has the same shape. This is the hybrid Anthropic describes for Claude Code itself, a little context up front and the rest just in time through lightweight identifiers such as file paths, and the shape of Claude Code's own auto memory: a `MEMORY.md` of one line per entry, topic files read when needed.
 
 Retrieval does not depend on the model remembering to look:
@@ -549,7 +551,7 @@ Capture does not depend on remembering either:
 - The prompt hook reminds you to `/intake` a card key that has no snapshot yet. The key prefixes come from the snapshots already kept, so `UTF-8` never looks like a card.
 - `/handoff`, the step before `/clear`, writes down what the session settled before it writes the progress note.
 
-Every edit of these files runs `requirements.mjs`, and exit code 2 hands its findings straight back to Claude: a feature file the index lacks, or an index line without keywords (either makes rules unfindable), an id used twice, a rule without a status, and a rule still `open` on a question already answered.
+Every edit of these files runs `requirements.mjs`, and exit code 2 hands its findings straight back to Claude: a feature file the index lacks, or an index line without keywords (either makes rules unfindable), an id used twice, a rule without a status, and a rule still `open` on a question already answered. §21 adds the checks on records.
 
 ### 20.3 What was rejected
 
@@ -557,11 +559,63 @@ Every edit of these files runs `requirements.mjs`, and exit code 2 hands its fin
 - **Everything in `product.md`.** It loads every session; feature details would bury the product-wide rules.
 - **Path-scoped rules in `.claude/rules/`.** They are native and load when a matching file is read, but requirements matter before any code exists, and the kit stays out of a team's `.claude/` folder.
 - **A skill per feature.** Every skill's description stays resident, so the list would grow with the product, and skills are for procedures.
-- **A private git repository inside `.solo/`.** The Change logs and the appended sources keep the history that matters; a second repository is one more thing to keep in step.
+- **A private git repository inside `.solo/`.** The old values in `.solo/history/` and the appended sources keep the history that matters; a second repository is one more thing to keep in step.
 
 ### 20.4 What is verified, and what is not
 
 The selftest covers the engine and the installer (see the README). By hand, with Claude Code 2.1.311 in a throwaway repo (`claude -p`, 2026-10-27): asked how many rows a deposit slip prints, Claude read the file the prompt hook named and answered with the rule (25, not yet built) instead of the code (36); a requirement stated in passing became a rule with an open question before any code changed; a card key with no snapshot made Claude run `/intake`; and `/intake` with a pasted card kept the source, added two rules, named the card on an unchanged rule and added a keyword to the index. Not measured yet: whether a real project's rules stay current over weeks, and how often keywords alone miss the right file.
+
+## 21. Records apart from the current files (2026-11)
+
+### 21.1 What grew, and what it cost
+
+One real project, about ten days after it started using the kit, measured from its session transcripts (2026-10-19 to 11-02; tokens estimated from characters, not counted with a tokenizer):
+
+- The layer every session loads (`CLAUDE.local.md` and its imports) doubled, from about 6.4K to 13.5K tokens, and `architecture.md` alone went from 4.0K to 8.7K while staying under its 200-line target: its lines average 141 characters. Every custom subagent loads it too; for a test-author it is about 45% of its starting context.
+- The files read on demand kept their records inside them. `decisions.md` had 32 entries, 11 of which replace or change earlier ones that were still there in full (the deposit slip went PDF → Excel → PDF, the PDF library SkiaSharp → PdfPig → PDFsharp); `questions.md` kept 40 of its 67 questions answered and struck through; Change logs made up 37% of the feature files; 18 task folders held about 190K tokens of cards and plans.
+- These files were mostly read whole (Read, `cat`); by characters, a quarter of what tools returned in the main sessions came from `.solo/`. Whatever is read stays in the context until `/clear` and is sent again with every later call, and 14 of the 23 sessions passed 600K tokens.
+
+The cost that matters more than tokens is reading a record as if it still held. Read whole, a chain of "replaces …" can be followed back to the current decision; read in part (`grep`, `sed -n`, both common in the transcripts), a replaced decision looks current. The ledger's 65 entries show no mistake of that kind, so this is a risk in the mechanism, not an observed failure.
+
+### 21.2 Current files and records
+
+The fix is the one §20 already applies to rules: a current file is edited in place and reads as what holds now; what used to hold is appended to a record that nothing reads by default. All records go to one place, `.solo/history/`:
+
+| Record | Current file | Record file | Moved by |
+|---|---|---|---|
+| Decisions | `decisions.md`: the ones in effect | `history/decisions.md`: each one as it was made | `/learn`, `/product`, `/spec`, when a decision is made or changed |
+| Answered questions | `questions.md`: the open ones | `history/questions.md`: the struck line with its answer | `/intake`, `/handoff` |
+| Old values of rules | `requirements/<feature>.md` | `history/requirements/<feature>.md` | `/intake`, `/spec`, `/ship` |
+| Shipped tasks | `tasks/<slug>/` | `history/tasks/<slug>/` | `/ship`, through `requirements.mjs archive` |
+
+It takes a separate file, not a mark: a struck line or a "superseded" label inside the current file is still loaded by every whole-file read and found by every grep.
+
+### 21.3 No gap: write down what holds, then move
+
+Once the records are out of the read path, the current files are the only source, so a fact that lived only in a record would be lost to every later session. The move does not create that gap; it exists already. On the same project, a feature file held one rule, while the feature's limits (5 MB, 1,000 rows) and its validation lived only in two old task folders and the decisions: asked about the limit, a session would find it only by also reading those folders, or the code. Records left in the current files only turn such a find into luck.
+
+So the move is the checkpoint: a record moves only after what still holds is written into a current file, and a tool checks what it can see. `requirements.mjs` runs after every edit of these files, and on its own:
+
+- an answered question still in `questions.md`, a moved question whose rule still says `open Q<n>`, a moved question whose `affects` names no rule (or one nobody has; `affects: none` is an answer), a question number used twice;
+- a Change log left in a feature file;
+- a decision in `decisions.md` that is not in the log, and a `decisions <date>` citation (in `CLAUDE.local.md`, `product.md`, `architecture.md`, a feature file or a task card) whose date has no decision in effect;
+- `archive` moves a task only when every rule its card cites exists and none is still `todo (<slug>)`; a card that cites no rule, like the cards written before §20, is refused until its rules are written into the feature files.
+
+What a tool cannot see stays with approvals that already exist: whether a rule's wording carries the answer (`/intake` reports every rule it changes), and whether a partly replaced decision kept the parts that still hold (`/learn` shows the diff first). For the case where Claude knows something is missing, `CLAUDE.local.md` says to search the history before saying it does not know; for the case where it does not know, only the checks above help.
+
+Complete does not mean that everything goes into the files every session loads; `architecture.md` loads into every session and subagent. It means that each fact that holds has one current home, and the resident files point to it: the same split as the requirements index and its feature files.
+
+### 21.4 Trade-offs
+
+- A `grep -r` over `.solo/` still reaches the history. The path says it is a record, and the transcripts show few such searches (46 in 23 sessions), so no rule was added for it.
+- Reading a feature file no longer shows what changed recently. A rule's `todo (<task>)` still says the code lags, and the active task's card keeps its own Change log, which SessionStart injects.
+- A decision is cited by its date alone (§13).
+- The prompt hook maps a card to a feature by the keys the feature cites, so it looks in the feature's old values too: a card whose rules a later card rewrote is cited only there.
+- Each move is a step at the points in the table. A project that installed the kit earlier carries its records in the current files until they are moved once: the installer seeds the log from `decisions.md`, rewrites the lines it wrote itself in `decisions.md`, `questions.md` and the requirements index, and prints how many records wait; until they move, every edit of these files lists them.
+
+### 21.5 What is verified, and what is not
+
+The selftest covers each check, the archive gate, the prompt hook's lookup in the history, and the installer's seeding, line updates and second run (132 checks, 2026-11-03). A copy of the real project's records went through the mechanical moves and the gate, with the original left untouched: the check then reported exactly the 13 answered questions with no `affects`, and the gate moved 11 shipped tasks and kept 5 whose cards cite no rule (2 more were never shipped). That is the gap list §21.3 predicts. Not measured yet: whether sessions read less and pick the current decision after the move; the same transcript analysis can show it after a week of use.
 
 ## Sources
 

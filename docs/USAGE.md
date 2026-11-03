@@ -17,7 +17,7 @@ How to install it, use it day to day, configure it and troubleshoot it. The desi
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # should print 115/115 passed
+node selftest.mjs              # should print 132/132 passed
 node install.mjs --user-only   # skills, subagents, status line, personal CLAUDE.md → ~/.claude
 ```
 
@@ -140,15 +140,28 @@ A requirement that reaches you in a Jira card, a document, a photo or a call bel
   - DS1 one Excel file per export, a sheet per bank · PROJ-48 · done (deposit-slip)
   - DS2 25 rows per page · PROJ-52 · todo
   - DS3 the deposit date stays blank · PROJ-48 · open Q31
-
-  ## Change log
-  - 2026-10-27 · PROJ-52 · DS2 36 → 25 rows per page · DS2
   ```
-  The status says whether the code does it yet: `done (<task>)`, `todo (<task>)`, or `open Q<n>` while that question in `.solo/questions.md` waits for an answer.
+  The status says whether the code does it yet: `done (<task>)`, `todo (<task>)`, or `open Q<n>` while that question in `.solo/questions.md` waits for an answer. A rule changes in place; its old value goes to `.solo/history/requirements/deposit-slip.md` (`- 2026-10-27 · PROJ-52 · DS2 36 → 25 rows per page · DS2`), so reading the rules never loads their history.
 - **How it reaches Claude**: only `index.md` (one line per feature, with the words people use for it) loads every session. When a prompt mentions one of a feature's keywords, or a card its rules cite, the prompt hook tells Claude which file to read; the rules load only then. `/spec` reads the features a request touches and writes new or changed rules into their files before the task card, whose acceptance lines then cite rule ids; `/ship` marks the proven rules done.
-- **Checked on every edit**: a feature file missing from the index, an index line without keywords, an id used twice, a rule without a status, or a rule still `open` on an answered question goes straight back to Claude. You can run the same check with `node .solo/engine/requirements.mjs`.
+- **Checked on every edit**: a feature file missing from the index, an index line without keywords, an id used twice, a rule without a status, or a rule still `open` on an answered question goes straight back to Claude, and so does a record kept in the wrong place (next section). You can run the same check with `node .solo/engine/requirements.mjs`.
 - **An existing project**: start with the features you are working on. `/intake` the card they came from, or an old task card (`/intake .solo/tasks/<slug>/spec.md`, saying the task has shipped, so its rules start as `done`).
 - **The hook finds what the keywords say**: when Claude misses a feature you mentioned, add the word you used to that feature's index line.
+
+### Records: `.solo/history/`
+
+The current files say what holds now; `.solo/history/` keeps what used to, and no default read path loads it. Records kept inside the current files were read every time those files were: the old values of rules, answered questions, replaced decisions, finished task cards.
+
+| Record | Current file (read as usual) | Goes to | When |
+|---|---|---|---|
+| A decision | `decisions.md`: the decisions in effect | `history/decisions.md`: every decision as it was made | Logged when it is made; a changed decision replaces its entry in `decisions.md` |
+| An answered question | `questions.md`: open questions | `history/questions.md`: the struck line with its answer | Once the rules it affects say the answer (`/intake`, `/handoff`) |
+| A rule's old value | `requirements/<feature>.md`: the rules | `history/requirements/<feature>.md` | Whenever a rule changes or is removed (`/intake`, `/spec`, `/ship`) |
+| A shipped task | `tasks/<slug>/`: tasks in progress | `history/tasks/<slug>/` | At the end of `/ship`, through `node .solo/engine/requirements.mjs archive <slug>` |
+
+- **Nothing moves before what still holds is written down.** The check catches what a tool can see: an answered question left in `questions.md`, a moved question whose rule still says `open Q<n>`, a moved question that names no rule (`affects: <ids>`, or `affects: none`), a Change log left in a feature file, a decision in `decisions.md` that is not in the log, and a `decisions <date>` citation (in `CLAUDE.local.md`, `product.md`, `architecture.md`, a feature file or a task card) whose date has no decision in effect. `archive` refuses a task while a rule its card cites is missing or still `todo (<slug>)`, and a card that cites no rule at all.
+- **What it cannot see**: whether a rule's wording really carries the answer, and whether a partly replaced decision kept the parts that still hold. Those go through approvals you already give: `/intake` reports the rules it changed, and `/learn` shows the decisions diff first.
+- **Reading the history**: when you ask about the past, or when the current files leave a question open, Claude searches it before saying it does not know. `/retro` reads the shipped tasks' metrics there. Everything in it is appended and never edited.
+- **An install from before `.solo/history/` (2026-11)**: reinstall with `--force`. The installer copies your `decisions.md` entries into the log, updates the lines the kit wrote in `decisions.md`, `questions.md` and the requirements index (yours stay), and prints how many records still sit in the current files. Before the next task, ask Claude in that repo: "move the records to .solo/history/ as USAGE describes: the Change logs, the answered questions, and the decisions no longer in effect; then run `node .solo/engine/requirements.mjs archive --shipped`". Until then, every edit of these files lists the records still to move. What the check lists after the move is the gap to fill: a question with no `affects`, or a task whose card cites no rule (`/intake .solo/tasks/<slug>/spec.md`, saying the task has shipped, then `archive <slug>`).
 
 ### Adding or changing a requirement mid-build
 
@@ -158,7 +171,7 @@ Just tell Claude. It first decides which level the change belongs to, then handl
 2. **It changes the scope or an acceptance line**: Claude first adds a line to the task card's Change log, updates the affected acceptance lines and their tests, then re-plans the phases not started yet. The current phase is finished and committed first, unless the change makes it moot.
 3. **It is really a new feature**: Claude adds it to `.solo/inbox.md` for a later `/spec`, without interrupting the current phase.
 
-Claude never changes an acceptance line on its own; it proposes the change and waits for you. A requirement change also updates its rule in `.solo/requirements/`, with a Change log line; a product-wide rule also updates `product.md` and `decisions.md`. New sessions receive the Change log automatically, so nothing is lost after `/clear`.
+Claude never changes an acceptance line on its own; it proposes the change and waits for you. A requirement change also rewrites its rule in `.solo/requirements/` and logs the old value in `.solo/history/requirements/`; a product-wide rule also updates `product.md` and `decisions.md`. New sessions receive the Change log automatically, so nothing is lost after `/clear`.
 
 ### When a change does not fit the structure
 
@@ -211,7 +224,7 @@ The main session reads the code, analyses and designs itself, because a subagent
 - When Claude notices a problem unrelated to the task, it writes it to `.solo/inbox.md` instead of dealing with it on the spot.
 - After a new session, `/clear` or a compact, the current task card (with its Change log), the current phase and progress load automatically.
 - When a prompt mentions a feature that has a requirements file (one of its keywords, or a card its rules cite), Claude is told which file to read before it answers; the rules themselves are not loaded. A card with no snapshot yet gets a reminder to `/intake` it.
-- When Claude edits `.solo/requirements/` or `.solo/questions.md`, the files are checked at once, and any problem goes straight back to Claude.
+- When Claude edits the requirements, `questions.md`, `decisions.md`, `product.md`, `architecture.md`, a task card or a record in `.solo/history/`, they are checked at once, and any problem goes straight back to Claude.
 - Every session and every custom subagent loads `.solo/product.md`, `.solo/architecture.md` and the requirements index `.solo/requirements/index.md` (imported by `CLAUDE.local.md`); the built-in `/code-review` sees them too. Until `product.md` and `architecture.md` are written, each is two lines naming the command that builds it.
 - The status line always shows: `Opus · ctx 34% · 5h 23% (resets 14:00) · 7d 41% · main* · task:login-form`.
 
@@ -229,7 +242,7 @@ The main session reads the code, analyses and designs itself, because a subagent
 |---|---|---|
 | `~/.claude/skills/`, `~/.claude/agents/` | 16 skills, 4 subagents | Only you; not in any repo |
 | `~/.claude/CLAUDE.md`, `~/.claude/solo-statusline.mjs` | Personal defaults, the usage status line | Only you |
-| `<repo>/.solo/` | engine, `config.json`, `rules/`, `ledger.json`, `decisions.md`, `inbox.md`, `product.md` (product rules), `architecture.md` (architecture rules and recipes), `requirements/` (the index, one file per feature, `sources/`), `questions.md` (open requirement questions), `architecture-review-*.md` (review reports), `security.md` (the threat model), task state, logs, baselines | Only you (excluded through `.git/info/exclude`) |
+| `<repo>/.solo/` | engine, `config.json`, `rules/`, `ledger.json`, `decisions.md`, `inbox.md`, `product.md` (product rules), `architecture.md` (architecture rules and recipes), `requirements/` (the index, one file per feature, `sources/`), `questions.md` (open requirement questions), `architecture-review-*.md` (review reports), `security.md` (the threat model), task state, `history/` (the records: decision log, answered questions, old values of rules, shipped tasks), logs, baselines | Only you (excluded through `.git/info/exclude`) |
 | `<repo>/CLAUDE.local.md` | Your instructions for this project | Only you (Claude Code's standard personal file name, also excluded) |
 | `<repo>/.claude/settings.local.json` | hooks, model, permissions | Only you (Claude Code's standard personal settings file, also excluded) |
 | `<repo>/.worktreeinclude` | Makes `claude -w` worktrees get the private files above too | Only you (excluded; not created when the team already has this file) |
@@ -237,7 +250,7 @@ The main session reads the code, analyses and designs itself, because a subagent
 | `<repo>/.git/info/exclude` | Exclude rules for the paths above (appended as a `# solo-ai-team` block) | Only you (it lives in `.git/`, which git never commits or pushes) |
 
 - If the team later commits its own `CLAUDE.md`, `.claude/settings.json` or `.claude/skills/`, you pull as usual without conflicts, and both sets of settings apply.
-- The cost: private files are not in git, so they have no version history and do not follow you to a new computer or a fresh clone. Once `CLAUDE.local.md`, `.solo/product.md`, `.solo/architecture.md`, `.solo/requirements/`, `.solo/questions.md`, `.solo/decisions.md` and `.solo/ledger.json` have built up content, back them up yourself now and then.
+- The cost: private files are not in git, so they have no version history and do not follow you to a new computer or a fresh clone. Once `CLAUDE.local.md`, `.solo/product.md`, `.solo/architecture.md`, `.solo/requirements/`, `.solo/questions.md`, `.solo/decisions.md`, `.solo/history/` and `.solo/ledger.json` have built up content, back them up yourself now and then.
 - Git treats ignored files as expendable: if a teammate ever commits a `CLAUDE.local.md` or `.claude/settings.local.json` with the same name, `git pull` silently replaces yours with theirs. So at every session start the kit backs up those two files to `.solo/backup/`; when it finds they have become tracked files, it has Claude tell you in its first sentence and stops editing them.
 - The code Claude changes at your request (features, bug fixes, tests) stays in the working tree, of course: that is the work itself. It shows up in `git status`, and whether to commit it is up to you.
 
@@ -245,7 +258,7 @@ The main session reads the code, analyses and designs itself, because a subagent
 
 The installer looks at the last 200 commits: if any author is not you (judged by `git config user.email`), the repo counts as shared, even when a single colleague is the only other author. You can also force it with `--shared` or `--personal`. The installer ends by printing `Mode: shared repo` or `Mode: personal repo`. In a shared repo:
 
-- `/ship` defaults to `manual`: after the checks and review, it only writes the file list, commit plan and PR description to `.solo/tasks/<slug>/ship.md`, and runs no git command that writes. To have Claude do it, you must explicitly run `/ship commit`, `/ship pr` or `/ship direct`, and it still asks you before every commit and push.
+- `/ship` defaults to `manual`: after the checks and review, it only writes the file list, commit plan and PR description to `ship.md` (which moves with the task to `.solo/history/tasks/<slug>/` at the end), and runs no git command that writes. To have Claude do it, you must explicitly run `/ship commit`, `/ship pr` or `/ship direct`, and it still asks you before every commit and push.
 - `/phase` only writes each phase's commit (files and message) to `ship.md` when that phase ends, and asks you to commit before it starts the next phase.
 - `/sweep` does not commit or create branches; it records each group of deletions and a suggested commit message in `.solo/`.
 - Format-on-edit keeps only results that land near your change. If the formatter would change lines nobody touched, the file goes back to its pre-format content, so a one-line change never becomes a whole-file diff.
