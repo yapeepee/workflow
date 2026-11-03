@@ -15,7 +15,7 @@ If `.solo/engine/` does not exist in this repo, stop and tell me to run the solo
 Collect (read-only):
 - `git log --since="7 days ago" --date=short --pretty=format:"%h %ad %s"`
 - `node .solo/engine/ledger.mjs list --since 7d` (category trends, plus mistakes that repeat)
-- the Metrics line of every task shipped this week (`.solo/tasks/*/ship.md`), and the ledger entries with source `escaped` (bugs found after shipping)
+- the Metrics line of every task shipped this week (`.solo/history/tasks/*/ship.md`, and `.solo/tasks/*/ship.md` for one not archived yet), and the ledger entries with source `escaped` (bugs found after shipping)
 - the latest file in `.solo/retro/`, if any — did last week's experiment work?
 - `.solo/inbox.md`: how many open items, and how old the oldest one is
 

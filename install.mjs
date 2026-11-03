@@ -13,15 +13,18 @@
 //   --shared        treat the repo as shared even if you are its only recent committer
 //   --personal      treat the repo as yours alone (default when git history has a single author)
 //   --force         update kit-owned files (engine, skills, agents). Your config, rules, CLAUDE.local.md, product.md,
-//                   architecture.md, requirements, questions and settings are never overwritten; .claude/settings.local.json
-//                   is merged, and an older CLAUDE.local.md only gets the imports a newer kit needs.
+//                   architecture.md, requirements, questions, decisions, history and settings are never overwritten;
+//                   .claude/settings.local.json is merged, an older CLAUDE.local.md only gets the imports a newer kit
+//                   needs, and lines the kit itself wrote into those files are updated where they are found word for word.
 //   --dry-run       print what would happen, change nothing
 //
 // Where things go
 //   ~/.claude/skills, ~/.claude/agents     the kit's skills and subagents (personal, shared by all your projects)
 //   <repo>/.solo/                           engine, config, rules, ledger, decisions, product and architecture
 //                                           notes and the requirements index (imported by CLAUDE.local.md),
-//                                           requirements per feature, open questions, task state
+//                                           requirements per feature, open questions, task state, and history/:
+//                                           the records no default read path loads (decision log, answered
+//                                           questions, old values of rules, shipped tasks)
 //   <repo>/CLAUDE.local.md                  your private project instructions (Claude Code's standard personal file)
 //   <repo>/.claude/settings.local.json      hooks, model, permissions (Claude Code's standard personal settings file)
 // All repo paths are added to .git/info/exclude — git's per-clone ignore list, which is never committed.
@@ -612,6 +615,65 @@ for (const f of ['product.md', 'architecture.md']) write(path.join(TARGET, '.sol
 // questions are read when the prompt hook or a skill points to them, so a long list of rules costs no context.
 write(path.join(TARGET, '.solo', 'requirements', 'index.md'), fs.readFileSync(path.join(KIT, 'templates', 'requirements-index.md')), { overwrite: false });
 write(path.join(TARGET, '.solo', 'questions.md'), fs.readFileSync(path.join(KIT, 'templates', 'questions.md')), { overwrite: false });
+// Records: .solo/history/ keeps what no longer holds, out of every default read path. Until this kit version the decisions
+// file was itself the log, so its entries seed the log once, before anyone trims that file to the decisions in effect.
+const decisionLog = path.join(TARGET, '.solo', 'history', 'decisions.md');
+if (!fs.existsSync(decisionLog)) {
+  const header = fs.readFileSync(path.join(KIT, 'templates', 'history', 'decisions.md'), 'utf8');
+  const decisions = readText(path.join(TARGET, '.solo', 'decisions.md')) || '';
+  const first = decisions.search(/^## \d{4}-\d{2}-\d{2}/m);
+  write(decisionLog, first < 0 ? header : `${header}\n${decisions.slice(first)}`);
+}
+write(path.join(TARGET, '.solo', 'history', 'questions.md'), fs.readFileSync(path.join(KIT, 'templates', 'history', 'questions.md')), { overwrite: false });
+// Lines an earlier kit wrote into these files still say the records live there. They are replaced where found word for
+// word; anything you reworded is left alone and named in the notes instead.
+const templateLines = (name, first, last) => {
+  const lines = fs.readFileSync(path.join(KIT, 'templates', name), 'utf8').split('\n');
+  const from = lines.findIndex((l) => l.startsWith(first));
+  return lines.slice(from, lines.findIndex((l, i) => i >= from && l.startsWith(last)) + 1).join('\n');
+};
+const KIT_TEXT = [
+  {
+    rel: '.solo/decisions.md',
+    now: templateLines('decisions.md', 'The architectural decisions in effect', 'The architectural decisions in effect'),
+    was: 'Append-only log of architectural decisions. Newest at the bottom. `/spec` reads this before planning; `/learn` appends to it.',
+    say: 'it holds only the decisions in effect, and that the log is .solo/history/decisions.md',
+  },
+  {
+    rel: '.solo/questions.md',
+    now: templateLines('questions.md', 'Numbers are never reused', 'Numbers are never reused'),
+    was: 'Numbers are never reused; a rule that waits for an answer says `open Q<n>`. When a question is answered, strike its line through (`~~…~~`), append `→ <answer> (<yyyy-mm-dd>, <who confirmed>)`, and update the rules it affects in the same turn.',
+    say: 'an answered question moves to .solo/history/questions.md once the rules it affects say the answer',
+  },
+  {
+    rel: '.solo/requirements/index.md',
+    now: templateLines('requirements-index.md', '- feature file:', '- IDs:'),
+    was: [
+      '- feature file: `# <feature name>`, an optional `Code: <files that implement it>` line, `## Rules` with one line per rule, `- <ID> <rule> · <source: key, document, or who and when> · done (<task>) | todo (<task>) | open Q<n>`, and `## Change log` with `- <yyyy-mm-dd> · <source> · <what changed, old → new> · <IDs>`',
+      '- IDs: a short prefix per feature and a number (DS1, DS2 …), unique in the project and never reused. A rule states what holds now: change it in place and log the old value. Open questions go to `.solo/questions.md`; sources as received to `sources/<key>.md` (no key: `sources/<yyyy-mm-dd>-<topic>.md`), appended and never edited.',
+    ].join('\n'),
+    say: 'a feature file has no Change log, because the old values go to .solo/history/requirements/<feature>.md',
+  },
+];
+for (const t of KIT_TEXT) {
+  const file = path.join(TARGET, t.rel);
+  const cur = readText(file);
+  if (cur === null || cur.includes(t.now)) continue;
+  if (cur.includes(t.was)) {
+    log.push(`  update  ${shown(file)} (the kit's own lines: records now go to .solo/history/)`);
+    if (!DRY) fs.writeFileSync(file, cur.replace(t.was, t.now));
+  } else notes.push(`${t.rel} words its instructions in its own way, so the kit left it alone. Say there that ${t.say}.`);
+}
+// An install from before .solo/history/ keeps its records in the current files: say once how to move them.
+const reqFolder = path.join(TARGET, '.solo', 'requirements');
+const tasksFolder = path.join(TARGET, '.solo', 'tasks');
+const answeredLeft = ((readText(path.join(TARGET, '.solo', 'questions.md')) || '').match(/^\s*-\s+~~\s*Q\d+/gm) || []).length;
+const changeLogs = (fs.existsSync(reqFolder) ? fs.readdirSync(reqFolder) : []).filter((n) => n.endsWith('.md') && /^##\s+Change\s*log\b/im.test(readText(path.join(reqFolder, n)) || '')).length;
+// shipped: ship.md has the Metrics line /ship writes (in a shared repo /phase writes ship.md earlier, without it)
+const shippedTasks = (fs.existsSync(tasksFolder) ? fs.readdirSync(tasksFolder) : []).filter((n) => /\bshipped\s+\d{4}-\d{2}-\d{2}/i.test(readText(path.join(tasksFolder, n, 'ship.md')) || '')).length;
+if (answeredLeft || changeLogs || shippedTasks) {
+  notes.push(`Records still sit in the current files: ${answeredLeft} answered question(s), ${changeLogs} Change log(s), ${shippedTasks} shipped task(s). Move them once, as docs/USAGE.md ("Records") describes; node .solo/engine/requirements.mjs lists what cannot move yet.`);
+}
 
 // 6) CLAUDE.local.md — Claude Code's standard personal instructions file; loads next to the team's CLAUDE.md
 const commands = detected.length
@@ -638,8 +700,8 @@ const sharedLine = (localMd.match(SHARED_LINE) || [''])[0];
 if (!effectiveShared) localMd = localMd.replace(SHARED_LINE, '');
 const localMdFile = path.join(TARGET, 'CLAUDE.local.md');
 const existingLocal = readText(localMdFile);
-// Present in the Workflow section since the kit added the requirements rule, the newest of its Workflow rules.
-const WORKFLOW_MARK = 'Requirements live in files';
+// Present in the Workflow section since the kit added the records rule, the newest of its Workflow rules.
+const WORKFLOW_MARK = 'keeps what used to';
 const mergeNote =
   'Ask Claude: "merge the Map, Workflow and Compact instructions sections of .solo/CLAUDE.local.suggested.md into CLAUDE.local.md and keep the lines I added" (or merge them by hand).';
 if (existingLocal !== null && !existingLocal.includes('/learn proposes additions, /refresh prunes')) {
@@ -676,7 +738,7 @@ if (existingLocal !== null && !existingLocal.includes('/learn proposes additions
   }
   if (!updated.includes(WORKFLOW_MARK)) {
     write(path.join(TARGET, '.solo', 'CLAUDE.local.suggested.md'), localMd, { overwrite: true });
-    notes.push(`Your CLAUDE.local.md predates the Workflow rules for reading code yourself, following architecture.md, keeping requirements in .solo/requirements/, handling requirement changes and the fit check before a patch. ${mergeNote}`);
+    notes.push(`Your CLAUDE.local.md predates the Workflow rules for reading code yourself, following architecture.md, keeping requirements in .solo/requirements/ and records in .solo/history/, handling requirement changes and the fit check before a patch. ${mergeNote}`);
   }
 }
 
@@ -690,7 +752,7 @@ else write(settingsFile, `${JSON.stringify(ours, null, 2)}\n`);
 // 8) worktrees: copy the private files into new `claude -w` worktrees
 const wtInclude = path.join(TARGET, '.worktreeinclude');
 let ownWorktreeInclude = false;
-const wtPatterns = ['.solo/engine/**', '.solo/rules/**', '.solo/checks/**', '.solo/baseline/**', '.solo/config.json', '.solo/ledger.json', '.solo/decisions.md', '.solo/inbox.md', '.solo/security.md', '.solo/product.md', '.solo/architecture.md', '.solo/requirements/**', '.solo/questions.md', 'CLAUDE.local.md', '.claude/settings.local.json'];
+const wtPatterns = ['.solo/engine/**', '.solo/rules/**', '.solo/checks/**', '.solo/baseline/**', '.solo/config.json', '.solo/ledger.json', '.solo/decisions.md', '.solo/inbox.md', '.solo/security.md', '.solo/product.md', '.solo/architecture.md', '.solo/requirements/**', '.solo/questions.md', '.solo/history/decisions.md', '.solo/history/questions.md', '.solo/history/requirements/**', 'CLAUDE.local.md', '.claude/settings.local.json'];
 const wtText = readText(wtInclude);
 if (!atTop) {
   /* worktrees are created from the repo root; skip when installed into a subfolder */

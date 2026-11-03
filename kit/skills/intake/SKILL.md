@@ -21,11 +21,13 @@ Record the source in `.solo/requirements/` so its rules outlive this conversatio
 3. If the file already had a section, compare the new text with the last one and list what was added, changed and removed. Only those differences go on to step 4.
 4. Turn each point into rules. Find its feature in the index, and grep the feature files for the words the source uses.
    - Already a rule, unchanged → name this source on the rule if it is not named yet.
-   - Changes a rule → rewrite the rule to what holds now, set it to `todo` if it was `done`, and add a Change log line with the old value.
+   - Changes a rule → rewrite the rule to what holds now, set it to `todo` if it was `done`, and append the old value to `.solo/history/requirements/<feature>.md`.
+   - Drops a rule → delete it from the feature file and log `<ID> removed: <the rule>` in that history file, so its id is never reused.
    - New → a new rule with the feature's next id, `todo`.
    - Uncertain, ambiguous or in conflict with another rule → a question in `.solo/questions.md` (affects: the rule ids), and `open Q<n>` on the rule, whose text states the provisional behavior.
+   - Answers an open question → write the answer into the rules it affects first (list them in its `affects`), then strike the question, append the answer, and move its line to `.solo/history/questions.md`.
    - No feature file yet → create it, and add its index line with the keywords people actually use for it (the source's wording, screen names, code names); without them the prompt hook cannot find it.
    Write what the system must do, with the exact numbers, names and formats the source gives: no tasks, no guesses. Rules shared by several features go in one shared file (such as `exports-common.md`) instead of being copied.
 5. Run `node .solo/engine/requirements.mjs` and fix everything it reports.
-6. Impact: for each rule that changed or went from `done` to `todo`, grep `.solo/tasks/*/spec.md` for its id and name the tasks it affects. The spec of an active task changes only through the triage in `CLAUDE.local.md`.
+6. Impact: for each rule that changed or went from `done` to `todo`, name the task its old status gave (a shipped task's files are in `.solo/history/tasks/<task>/`), and grep `.solo/tasks/*/spec.md` for its id to find the open tasks it affects. The spec of an active task changes only through the triage in `CLAUDE.local.md`.
 7. Reply in my language: the rules added, changed and removed (id and one line each) · new questions and whom to ask · the tasks affected · the next step (`/spec` for the `todo` rules, or the questions first). If you misread the source, I correct the rules in my next message.

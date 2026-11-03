@@ -399,8 +399,10 @@ try {
   );
   write(
     '.solo/requirements/deposit-slip.md',
-    '# 存款單\nCode: src/DepositSlip.cs\n\n## Rules\n- DS1 one file per batch, a sheet per bank · SHOP-48 · done (deposit-slip)\n- DS2 25 rows per page · SHOP-52 · todo\n  - the sample prints exactly 25\n### Footer\n- DS3 no deposit date · SHOP-52 · open Q31\n\n## Change log\n- 2026-10-27 · SHOP-52 · DS2 36 → 25 rows per page · DS2\n',
+    '# 存款單\nCode: src/DepositSlip.cs\n\n## Rules\n- DS1 one file per batch, a sheet per bank · SHOP-48 · done (deposit-slip)\n- DS2 25 rows per page · SHOP-52 · todo\n  - the sample prints exactly 25\n### Footer\n- DS3 no deposit date · SHOP-52 · open Q31\n',
   );
+  // the old values live apart, so reading the rules does not load them
+  write('.solo/history/requirements/deposit-slip.md', '# 存款單 — old values\n\n- 2026-10-27 · SHOP-52 · DS2 36 → 25 rows per page (the 36 came from SHOP-41) · DS2\n');
   const exportFile = write('.solo/requirements/excel-export.md', '# Voucher Excel export\n\n## Rules\n- EX1 the title is the voucher code and name · SHOP-52 · done (excel-export)\n');
   write('.solo/requirements/sources/SHOP-52.md', '## 2026-10-27 17:42 · Jira\n25 rows per page\n');
   const questionsFile = write('.solo/questions.md', `${fs.readFileSync(path.join(KIT, 'templates', 'questions.md'), 'utf8')}- Q31 · 2026-10-27 · drop the deposit date? · provisional: left blank · ask: the cashier · affects: DS3\n`);
@@ -443,6 +445,100 @@ try {
   fs.rmSync(path.join(repo, '.solo', 'requirements', 'orphan.md'));
   r = hook('hook-after-edit.mjs', { session_id: 'req', cwd: repo, tool_name: 'Edit', tool_input: { file_path: questionsFile } });
   check('a clean requirement edit passes silently, and the Stop hook does not chase it', r.code === 0 && r.err === '' && hook('hook-stop.mjs', { session_id: 'req', cwd: repo }).out === '', r.err);
+
+  // ---------- records: .solo/history/ keeps what no longer holds, and takes it only once the current files say what does ----------
+  const depositFile = path.join(repo, '.solo', 'requirements', 'deposit-slip.md');
+  const depositKeep = fs.readFileSync(depositFile, 'utf8');
+  fs.appendFileSync(depositFile, '\n## Change log\n- 2026-10-28 · SHOP-52 · DS2 30 → 25 rows per page · DS2\n');
+  r = tool('requirements.mjs', []);
+  check('records: a Change log left in a feature file is reported, with the history file it belongs in', r.code === 1 && /deposit-slip\.md: its Change log belongs in \.solo\/history\/requirements\/deposit-slip\.md/.test(r.out), r.out);
+  fs.writeFileSync(depositFile, depositKeep);
+  const answered = '- ~~Q31 · 2026-10-27 · drop the deposit date? · provisional: left blank · ask: the cashier · affects: DS3~~ → drop it (2026-10-28, the cashier)';
+  fs.writeFileSync(questionsFile, questionsKeep.replace(/^- Q31 · .*$/m, answered));
+  r = tool('requirements.mjs', []);
+  check(
+    'records: an answered question left in questions.md is reported until it moves to the history, and so is the rule still waiting for it',
+    r.code === 1 && /questions\.md: Q31 is answered: once the rules it affects say the answer, move its line to \.solo\/history\/questions\.md/.test(r.out) && /DS3: Q31 is answered/.test(r.out),
+    r.out,
+  );
+  fs.writeFileSync(questionsFile, questionsKeep.replace(/^- Q31 · .*\n/m, ''));
+  const movedQuestions = write('.solo/history/questions.md', `# Answered questions\n\n${answered}\n`);
+  r = tool('requirements.mjs', []);
+  check('records: a question moved to the history before its rule says the answer is still caught', r.code === 1 && /DS3: Q31 is answered/.test(r.out) && !/move its line/.test(r.out), r.out);
+  fs.writeFileSync(depositFile, depositKeep.replace('· open Q31', '· todo'));
+  r = tool('requirements.mjs', []);
+  check('records: once the rule says the answer, the moved question passes', r.code === 0, r.out);
+  fs.appendFileSync(movedQuestions, '- ~~Q32 · 2026-10-27 · who signs? · ask: the cashier~~ → the clerk (2026-10-28)\n- ~~Q33 · 2026-10-27 · rows? · affects: DS9~~ → 25 (2026-10-28)\n- ~~Q34 · 2026-10-27 · ask again? · 影響：無~~ → no (2026-10-28)\n');
+  fs.appendFileSync(questionsFile, '- Q34 · 2026-10-29 · a reused number · provisional: none · ask: me · affects: none\n');
+  r = tool('requirements.mjs', []);
+  check(
+    'records: a moved question names the rules that hold its answer (or none), and a number is never reused',
+    r.code === 1 && /Q32 names no rule that holds its answer/.test(r.out) && /Q33 affects DS9, which no feature file/.test(r.out) && /Q34 is in \.solo\/questions\.md and in \.solo\/history\/questions\.md/.test(r.out) && !/Q34 names no rule/.test(r.out) && !/Q31/.test(r.out),
+    r.out,
+  );
+  fs.writeFileSync(questionsFile, questionsKeep);
+  fs.writeFileSync(depositFile, depositKeep);
+  fs.rmSync(movedQuestions);
+  // the prompt hook still finds a feature by a card that is cited only next to its old values
+  write('.solo/requirements/sources/SHOP-41.md', '## 2026-10-20 09:00 · Jira\n36 rows per page\n');
+  r = ask('what did SHOP-41 ask for?');
+  check('prompt hook: a card cited only next to a feature\'s old values in the history still names that feature', /deposit-slip\.md \(SHOP-41\)/.test(r.out) && !/no feature file cites it/.test(r.out), r.out);
+  // decisions: each one in effect is also in the log, and whatever cites a decision cites one in effect
+  const decisionsFile = write('.solo/decisions.md', '# Decisions\n\n## 2026-10-28 — PDFs are drawn with PDFsharp (replaces SkiaSharp, 2026-10-22)\n- Why: CJK fonts\n- Alternatives rejected: SkiaSharp (2026-10-22, see the log)\n');
+  r = tool('requirements.mjs', []);
+  check('decisions: a decision in effect with no log behind it is reported', r.code === 1 && /\.solo\/history\/decisions\.md is missing/.test(r.out), r.out);
+  const decisionLog = write('.solo/history/decisions.md', '# Decision log\n\n## 2026-10-22 — PDFs are drawn with SkiaSharp\n- Why: already in use\n\n## 2026-10-28 — PDFs are drawn with PDFsharp (replaces SkiaSharp, 2026-10-22)\n- Why: CJK fonts\n');
+  const archFile = write('.solo/architecture.md', '# Architecture\n## Rules\n- A1 MUST draw PDFs with one library (decisions 2026-10-22) · scope: src/ · enforced by: review\n- A2 MUST embed the fonts (`.solo/decisions.md` 2026-10-28) · scope: src/ · enforced by: review\n');
+  r = tool('requirements.mjs', []);
+  check('decisions: citing a replaced decision is reported, citing one in effect is not', r.code === 1 && /architecture\.md: cites decisions 2026-10-22, but no decision of that date is in effect/.test(r.out) && !/2026-10-28, but/.test(r.out) && !/is missing/.test(r.out), r.out);
+  fs.writeFileSync(archFile, fs.readFileSync(archFile, 'utf8').replace('(decisions 2026-10-22)', '(decisions 2026-10-28)'));
+  fs.appendFileSync(decisionsFile, '\n## 2026-10-30 — Fonts ship in the repo\n- Why: no network on the server\n');
+  r = tool('requirements.mjs', []);
+  check('decisions: a decision written in decisions.md but not in the log is reported', r.code === 1 && /"2026-10-30 — Fonts ship in the repo" is not in \.solo\/history\/decisions\.md/.test(r.out), r.out);
+  fs.appendFileSync(decisionLog, '\n## 2026-10-30 — Fonts ship in the repo\n- Why: no network on the server\n');
+  r = tool('requirements.mjs', []);
+  check('decisions: logged, and cited only while in effect → the check passes', r.code === 0, r.out);
+  fs.writeFileSync(archFile, fs.readFileSync(archFile, 'utf8').replace('(decisions 2026-10-28)', '(decisions 2026-10-22)'));
+  r = hook('hook-after-edit.mjs', { session_id: 'req', cwd: repo, tool_name: 'Edit', tool_input: { file_path: archFile } });
+  check('editing the architecture (like the decisions, a spec or a record) runs the same check and hands it back to Claude (exit 2)', r.code === 2 && /cites decisions 2026-10-22/.test(r.err), r.err || r.out);
+  for (const f of [decisionsFile, decisionLog, archFile]) fs.rmSync(f);
+  // archive: a finished task moves to .solo/history/tasks/ only when its rules are in place
+  fs.writeFileSync(depositFile, depositKeep.replace('· SHOP-52 · todo\n', '· SHOP-52 · todo (ds-todo)\n'));
+  // a shipped task's ship.md has the Metrics line /ship writes; in a shared repo /phase writes ship.md before that
+  const task = (slug, spec, shipped = true) => {
+    write(`.solo/tasks/${slug}/spec.md`, spec);
+    write(`.solo/tasks/${slug}/ship.md`, shipped ? 'Metrics: Started 2026-10-27 · shipped 2026-10-28 · 1 phases\n' : '## Commits\n- feat(build): phase 1, commit pending\n');
+  };
+  task('ds-done', '# One file per batch\nRequirements: deposit-slip.md DS1\n- [x] AC1 a sheet per bank (DS1)\n');
+  task('ds-todo', '# 25 rows per page\nRequirements: deposit-slip.md DS2\n- [x] AC1 25 rows (DS2)\n');
+  task('old-card', '# Written before the requirements existed\nAcceptance:\n- [x] AC1 exports the slip\n');
+  task('typo', '# Cites a rule nobody wrote\nRequirements: deposit-slip.md DS7\n');
+  task('tooling', '# Faster build\nRequirements: none\n');
+  task('in-progress', '# Not shipped yet, its rules in place\nRequirements: none\n', false);
+  write('.solo/ACTIVE', 'tooling\n');
+  r = tool('requirements.mjs', ['archive', '--shipped']);
+  const moved = (slug) => fs.existsSync(path.join(repo, '.solo', 'history', 'tasks', slug, 'ship.md')) && !fs.existsSync(path.join(repo, '.solo', 'tasks', slug));
+  check(
+    'archive --shipped: moves a shipped task whose rules are in place, keeps the ones that would leave a gap, and skips the active one and one whose ship.md holds only phase commits',
+    r.code === 1 &&
+      /ARCHIVED ds-done/.test(r.out) &&
+      moved('ds-done') &&
+      /KEPT ds-todo:\n- DS2 in deposit-slip\.md is still todo \(ds-todo\)/.test(r.out) &&
+      /KEPT old-card:\n- spec\.md cites no rule id/.test(r.out) &&
+      /KEPT typo:[\s\S]*cites DS7, which no feature file has/.test(r.out) &&
+      !/tooling|in-progress/.test(r.out) &&
+      ['ds-todo', 'old-card', 'typo', 'tooling', 'in-progress'].every((s) => fs.existsSync(path.join(repo, '.solo', 'tasks', s))),
+    r.out,
+  );
+  r = tool('requirements.mjs', ['archive', 'tooling']);
+  check('archive <slug>: the active task moves too (Requirements: none) and .solo/ACTIVE is cleared', r.code === 0 && /ARCHIVED tooling/.test(r.out) && moved('tooling') && !fs.existsSync(path.join(repo, '.solo', 'ACTIVE')), r.out);
+  for (const s of ['ds-todo', 'old-card', 'typo', 'in-progress']) fs.rmSync(path.join(repo, '.solo', 'tasks', s), { recursive: true });
+  fs.rmSync(path.join(repo, '.solo', 'history', 'tasks'), { recursive: true });
+  fs.rmSync(path.join(repo, '.solo', 'requirements', 'sources', 'SHOP-41.md'));
+  fs.writeFileSync(depositFile, depositKeep);
+  write('.solo/ACTIVE', 'demo-task\n');
+  r = tool('requirements.mjs', []);
+  check('records tests leave the store as it was', r.code === 0, r.out);
 
   // ---------- hooks exactly as Claude Code runs them (exec form from kit/settings.json) ----------
   const kitSettings = JSON.parse(fs.readFileSync(path.join(KIT, 'settings.json'), 'utf8'));
@@ -679,6 +775,18 @@ try {
       JSON.stringify(mineHooks.UserPromptSubmit || []).includes('hook-prompt.mjs'),
     JSON.stringify(Object.keys(mineHooks)) + mineLocal.slice(0, 200),
   );
+  const mineHistory = (f) => fs.readFileSync(path.join(mine, '.solo', 'history', f), 'utf8');
+  check(
+    'records start empty: .solo/history/ has the decision log and the answered questions, both go into worktrees, and CLAUDE.local.md says what the history is for',
+    /^# Decision log/.test(mineHistory('decisions.md')) &&
+      !/## \d{4}-|## YYYY/.test(mineHistory('decisions.md')) &&
+      /^# Answered questions/.test(mineHistory('questions.md')) &&
+      ['.solo/history/decisions.md', '.solo/history/questions.md', '.solo/history/requirements/**'].every((p) => wtNow.includes(p)) &&
+      !wtNow.includes('.solo/history/tasks') &&
+      mineLocal.includes('keeps what used to') &&
+      /The architectural decisions in effect/.test(fs.readFileSync(path.join(mine, '.solo', 'decisions.md'), 'utf8')),
+    wtNow,
+  );
   // an older kit's CLAUDE.local.md: no imports, no triage or fit-check rules, plus a line of your own. The installer adds the
   // imports in place, never rewrites your lines, and offers the new Workflow as a suggestion to merge.
   // without --force, older kit files stay in place; say so, or a new CLAUDE.local.md sits next to last month's skills
@@ -699,10 +807,24 @@ try {
     .replace('## Gotchas\n', '## Gotchas\n- my own rule\n');
   fs.writeFileSync(localFile, older);
   fs.writeFileSync(path.join(mine, '.solo', 'architecture.md'), '# Architecture\n- A1 MUST keep mine\n');
-  fs.writeFileSync(path.join(mine, '.solo', 'questions.md'), '# Open questions\n- Q1 · 2026-10-27 · mine · provisional: none · ask: me · affects: none\n');
+  // ...and its records, from before .solo/history/: the decisions file was the log, answered questions stayed struck in
+  // questions.md, and the index put a Change log inside each feature file
+  fs.rmSync(path.join(mine, '.solo', 'history'), { recursive: true, force: true });
+  fs.writeFileSync(
+    path.join(mine, '.solo', 'decisions.md'),
+    '# Decisions\n\nAppend-only log of architectural decisions. Newest at the bottom. `/spec` reads this before planning; `/learn` appends to it.\n\n## YYYY-MM-DD — <decision in one line>\n- Why:\n- Alternatives rejected:\n- Revisit when:\n\n## 2026-10-21 — keep my decision\n- Why: mine\n',
+  );
+  const indexFile = path.join(mine, '.solo', 'requirements', 'index.md');
+  const oldFormat =
+    '- feature file: `# <feature name>`, an optional `Code: <files that implement it>` line, `## Rules` with one line per rule, `- <ID> <rule> · <source: key, document, or who and when> · done (<task>) | todo (<task>) | open Q<n>`, and `## Change log` with `- <yyyy-mm-dd> · <source> · <what changed, old → new> · <IDs>`\n- IDs: a short prefix per feature and a number (DS1, DS2 …), unique in the project and never reused. A rule states what holds now: change it in place and log the old value. Open questions go to `.solo/questions.md`; sources as received to `sources/<key>.md` (no key: `sources/<yyyy-mm-dd>-<topic>.md`), appended and never edited.';
+  fs.writeFileSync(indexFile, `${fs.readFileSync(indexFile, 'utf8').replace(/^- feature file:.*\n- old values:.*\n- IDs:.*$/m, oldFormat)}- \`mine.md\` Mine · keywords: mine\n`);
+  fs.writeFileSync(
+    path.join(mine, '.solo', 'questions.md'),
+    '# Open questions\n\nNumbers are never reused; a rule that waits for an answer says `open Q<n>`. When a question is answered, strike its line through (`~~…~~`), append `→ <answer> (<yyyy-mm-dd>, <who confirmed>)`, and update the rules it affects in the same turn.\n- Q1 · 2026-10-27 · mine · provisional: none · ask: me · affects: none\n- ~~Q2 · 2026-10-26 · settled · affects: none~~ → yes (2026-10-27, me)\n',
+  );
   const upgrade = spawnSync(process.execPath, [INSTALL, mine, '--force'], { encoding: 'utf8', env });
   const upgraded = fs.readFileSync(localFile, 'utf8');
-  const newRules = ['Requirements live in files', 'Requirement changes during the work', 'Design misfit during the work'];
+  const newRules = ['Requirements live in files', 'keeps what used to', 'Requirement changes during the work', 'Design misfit during the work'];
   check(
     'an older CLAUDE.local.md gets the imports in place and the new Workflow as a suggestion, your lines and questions kept',
     upgrade.status === 0 &&
@@ -715,8 +837,27 @@ try {
       g(mine, 'status', '--porcelain') === '',
     upgrade.stdout.slice(-800) + upgraded.slice(0, 300),
   );
+  const records = () => ['decisions.md', 'questions.md', 'requirements/index.md', 'history/decisions.md'].map((f) => fs.readFileSync(path.join(mine, '.solo', f), 'utf8'));
+  const [mineDecisions, mineQuestions, mineIndex, mineLog] = records();
+  check(
+    "an older install's records: its decisions seed the log once, the kit's own lines are updated in place, your entries stay, and the notes say what to move",
+    /^# Decision log/.test(mineLog) &&
+      mineLog.includes('## 2026-10-21 — keep my decision') &&
+      !mineLog.includes('## YYYY') &&
+      mineDecisions.includes('## 2026-10-21 — keep my decision') &&
+      mineDecisions.includes('The architectural decisions in effect') &&
+      !mineDecisions.includes('Append-only log') &&
+      mineIndex.includes('.solo/history/requirements/<feature>.md') &&
+      !mineIndex.includes('and `## Change log` with') &&
+      mineIndex.includes('- `mine.md` Mine') &&
+      mineQuestions.includes('move the line to `.solo/history/questions.md`') &&
+      mineQuestions.includes('~~Q2 · 2026-10-26 · settled') &&
+      /Records still sit in the current files: 1 answered question/.test(upgrade.stdout),
+    upgrade.stdout.slice(-900),
+  );
   const rerun = spawnSync(process.execPath, [INSTALL, mine, '--force'], { encoding: 'utf8', env });
   check('a second run adds no duplicate imports', rerun.status === 0 && fs.readFileSync(localFile, 'utf8') === upgraded, rerun.stdout.slice(-400));
+  check('a second run leaves the records and the updated lines as they were', records().join('\0') === [mineDecisions, mineQuestions, mineIndex, mineLog].join('\0'), rerun.stdout.slice(-400));
   fs.writeFileSync(localFile, mineLocal); // back to the fresh install for the tests below
   fs.mkdirSync(path.join(mine, mineCfg.proto.dir, 'idea', 'v1'), { recursive: true });
   fs.writeFileSync(path.join(mine, mineCfg.proto.dir, 'idea', 'v1', 'a.ts'), 'export const p = 1;\n');

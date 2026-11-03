@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readStdinJson, repoRoot } from './lib.mjs';
-import { readIndex, readText, reqDir } from './requirements.mjs';
+import { historyDir, readIndex, readText, reqDir } from './requirements.mjs';
 
 const MAX_FILES = 5;
 
@@ -45,7 +45,9 @@ function main() {
         continue;
       }
       const cites = new RegExp(`(?<![A-Za-z0-9])${key}(?!\\d)`, 'i');
-      const citing = index.entries.filter((e) => cites.test(readText(path.join(dir, e.file)) || ''));
+      // a card whose rules were all rewritten by a later one is cited only next to the old values, in the history
+      const cited = (e) => cites.test(readText(path.join(dir, e.file)) || '') || cites.test(readText(path.join(historyDir(root), 'requirements', e.file)) || '');
+      const citing = index.entries.filter(cited);
       for (const e of citing) hit(e, key);
       if (!citing.length) uncited.push(`[solo] ${key}: its source is .solo/requirements/sources/${snapshot}, and no feature file cites it yet.`);
     }

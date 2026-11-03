@@ -5,7 +5,8 @@
 //    kept only if the formatter stayed next to the lines this session changed; otherwise the file goes back
 //    to its unformatted state, so a one-line fix never turns into a whole-file diff for your teammates.
 // 3) optional design-token guard: exit 2 feeds violations straight back to Claude
-// An edit of the requirements (.solo/requirements/, .solo/questions.md) is checked instead: see requirements.mjs.
+// An edit of the requirements, the questions and decisions they rest on, the files that cite them, or the records in
+// .solo/history/ is checked instead: see requirements.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
 import { assignFiles, changedLines, expand, headLinesTouched, loadConfig, loadState, matchAny, readStdinJson, repoRoot, saveState, sh, stackDir, toRel } from './lib.mjs';
@@ -22,9 +23,11 @@ const abs = path.isAbsolute(file) ? file : path.resolve(cwd, file);
 const rel = toRel(root, abs);
 if (!rel || !fs.existsSync(abs)) process.exit(0);
 
-// A feature file missing from the index, or a rule id used twice, makes rules unfindable without a word: report it
-// while the edit that caused it is still fresh. Requirement files are notes, so they are not formatted or chased.
-if (rel === '.solo/questions.md' || rel.startsWith('.solo/requirements/')) {
+// A feature file missing from the index, a rule id used twice, or a record moved before what still holds was written
+// down makes rules unfindable without a word: report it while the edit that caused it is still fresh. These files are
+// notes, so they are not formatted or chased.
+const KNOWLEDGE = /^\.solo\/(questions\.md|decisions\.md|product\.md|architecture\.md|requirements\/.+|history\/(questions\.md|decisions\.md|requirements\/.+)|tasks\/[^/]+\/spec\.md)$/;
+if (KNOWLEDGE.test(rel)) {
   const problems = checkRequirements(root);
   if (problems.length) {
     process.stderr.write(`solo requirements: fix ${problems.length === 1 ? 'this' : `these ${problems.length}`} now:\n${problems.map((p) => `- ${p}`).join('\n')}\n`);
