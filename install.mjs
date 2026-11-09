@@ -194,6 +194,17 @@ function readOnlyLint(script, x) {
 }
 
 // ---------------- stack detection ----------------
+// Nx keeps one project.json per project, with "root" and "sourceRoot" relative to the workspace as in angular.json.
+// A project whose targets come only from Nx plugins (inferred, nothing under "targets") is invisible here.
+function nxProjects(dir) {
+  const projects = {};
+  for (const f of findFiles(dir, (n) => n === 'project.json', 4)) {
+    const p = readJson(f);
+    if (p?.targets) projects[p.name || path.basename(path.dirname(f))] = { root: posix(path.relative(dir, path.dirname(f))), ...p };
+  }
+  return projects;
+}
+
 function nodeStack(dir) {
   const pkg = readJson(path.join(dir, 'package.json'));
   if (!pkg) return null;
@@ -209,12 +220,17 @@ function nodeStack(dir) {
   if (kind === 'node' && !has('typescript') && !has('eslint') && !scripts.test && !scripts.build) return null; // tooling-only package.json
 
   const tsconfig = ['tsconfig.app.json', 'tsconfig.json'].find((f) => fs.existsSync(path.join(dir, f)));
-  const lintOnly = angular && has('@angular-eslint/template-parser') ? ['**/*.{ts,js,html}'] : ['**/*.{ts,tsx,js,jsx,mjs,cjs,vue}'];
+  // `ng add angular-eslint` installs the single angular-eslint package since v18; the template parser comes inside it
+  const lintOnly = angular && (has('@angular-eslint/template-parser') || has('angular-eslint')) ? ['**/*.{ts,js,html}'] : ['**/*.{ts,tsx,js,jsx,mjs,cjs,vue}'];
   const codeOnly = ['**/*.{ts,tsx,js,jsx,mjs,cjs,vue}'];
   const stop = [];
   const full = [];
 
   const angularJson = angular ? readJson(path.join(dir, 'angular.json')) : null;
+  // An Nx workspace has no angular.json, so ng cannot run its projects there; nx runs the same builders instead
+  const nx = angular && !angularJson && fs.existsSync(path.join(dir, 'nx.json'));
+  const projects = angularJson?.projects || (nx ? nxProjects(dir) : {});
+  const testAll = nx ? 'nx run-many -t test' : 'ng test';
   const target = (p, name) => p?.architect?.[name] || p?.targets?.[name];
   // Angular: ngc type-checks TypeScript AND templates (strictTemplates); plain tsc never sees template errors. It runs on
   // the tsconfig each project builds with by default (a library names it per configuration): with the projects under
@@ -223,7 +239,7 @@ function nodeStack(dir) {
     const build = target(p, 'build');
     return build?.options?.tsConfig ?? build?.configurations?.[build.defaultConfiguration]?.tsConfig;
   };
-  const ngcConfigs = [...new Set(Object.values(angularJson?.projects || {}).map(buildTsconfig))].filter((f) => f && fs.existsSync(path.join(dir, f)));
+  const ngcConfigs = [...new Set(Object.values(projects).map(buildTsconfig))].filter((f) => f && fs.existsSync(path.join(dir, f)));
   if (!ngcConfigs.length && tsconfig) ngcConfigs.push(tsconfig);
   const typecheck =
     angular && has('@angular/compiler-cli') && ngcConfigs.length
@@ -231,18 +247,20 @@ function nodeStack(dir) {
       : has('typescript') && tsconfig
         ? { name: 'typecheck', run: `${x} tsc --noEmit -p ${tsconfig}` }
         : null;
-  const angularTests = angularJson ? Object.entries(angularJson.projects || {}).filter(([, p]) => target(p, 'test')) : [];
+  const angularTests = Object.entries(projects).filter(([, p]) => target(p, 'test'));
   const angularHasTest = angularTests.length > 0;
   // Karma needs a headless browser. The unit-test builder (the default since Angular 21) runs Vitest in Node with jsdom,
   // unless its runner is set to karma. With several test projects the builders can differ, so the package decides.
   const singleTarget = angularTests.length === 1 ? target(angularTests[0][1], 'test') : null;
-  const builder = singleTarget?.builder || '';
+  const builder = singleTarget?.builder || singleTarget?.executor || '';
   const karma = /:karma$/.test(builder) || (/:unit-test$/.test(builder) ? singleTarget.options?.runner === 'karma' : has('karma'));
   const headless = karma ? ' --browsers=ChromeHeadless' : '';
+  // --include is an option of Angular's own test builders; another runner (@nx/jest, for one) would fail on it every turn
+  const takesInclude = /^@angular(?:-devkit\/build-angular|\/build):/.test(builder);
 
   if (has('eslint')) stop.push({ name: 'lint', run: `${x} eslint {files}`, only: lintOnly });
   if (typecheck) stop.push(typecheck);
-  if (angularTests.length === 1) {
+  if (angularTests.length === 1 && takesInclude) {
     // `ng test --include` takes one path per flag, relative to the project's sourceRoot (<root>/src when angular.json names
     // none); a path from the project's root finds no spec, and ng test fails with "No tests found". The engine passes the
     // specs next to this turn's files (related: spec), so the Stop hook runs those instead of the whole suite.
@@ -250,7 +268,7 @@ function nodeStack(dir) {
     const sourceRoot = def.sourceRoot ?? path.posix.join(def.root || '', 'src');
     stop.push({
       name: 'tests',
-      run: `${x} ng test ${project} --watch=false${headless} {files:--include}`,
+      run: `${x} ${nx ? 'nx' : 'ng'} test ${project} --watch=false${headless} {files:--include}`,
       only: ['**/*.{ts,html}'],
       related: 'spec',
       ...(sourceRoot ? { relativeTo: sourceRoot } : {}),
@@ -268,7 +286,7 @@ function nodeStack(dir) {
   const buildTypechecks = /\b(ng build|tsc)\b/.test(scripts.build || ''); // ng build / tsc already type-check
   if (typecheck && !buildTypechecks) full.push(typecheck);
   if (angular) {
-    if (angularHasTest) full.push({ name: 'test', run: `${x} ng test --watch=false${headless}` });
+    if (angularHasTest) full.push({ name: 'test', run: `${x} ${testAll} --watch=false${headless}` });
   } else if (has('vitest')) full.push({ name: 'test', run: `${x} vitest run --passWithNoTests` });
   else if (has('jest')) full.push({ name: 'test', run: `${x} jest --ci --passWithNoTests` });
   else if (scripts.test && !/no test specified/.test(scripts.test) && !MUTATING.test(scripts.test)) full.push({ name: 'test', run: run('test') });
@@ -276,7 +294,9 @@ function nodeStack(dir) {
 
   const label = relT(dir) === '.' ? 'repo root' : relT(dir);
   if (angularTests.length > 1)
-    notes.push(`${label}: ${angularTests.length} Angular projects have a test target, so the Stop hook runs none of their specs (the full stage still runs ng test). To run the specs next to changed files on every turn, add a "tests" step per project to "stop" in .solo/config.json.`);
+    notes.push(`${label}: ${angularTests.length} Angular projects have a test target, so the Stop hook runs none of their specs (the full stage still runs ${testAll}). To run the specs next to changed files on every turn, add a "tests" step per project to "stop" in .solo/config.json.`);
+  if (angularTests.length === 1 && !takesInclude)
+    notes.push(`${label}: ${angularTests[0][0]} tests with ${builder || 'a target that names no builder'}, which takes no --include, so the Stop hook runs none of its specs (the full stage still runs ${testAll}).`);
   const restore = { npm: lockfileUp(dir, 'package-lock.json') ? 'npm ci' : 'npm install', pnpm: 'pnpm install --frozen-lockfile', yarn: 'yarn install --frozen-lockfile' }[pm];
   const health = dependencyHealth(dir, pkg);
   if (health.total && health.missing.length === health.total)

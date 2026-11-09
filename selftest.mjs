@@ -1056,6 +1056,50 @@ try {
     projectsNg.stop.find((st) => st.name === 'typecheck')?.run === 'npx --no-install ngc -p projects/shop/tsconfig.app.json --noEmit && npx --no-install ngc -p projects/ui/tsconfig.lib.prod.json --noEmit',
     projectsNg.res.stderr || JSON.stringify(projectsNg.stop),
   );
+  // Nx has no angular.json: each project has a project.json, and nx (not ng) runs its targets
+  const nxRepo = (name, projectJson) => {
+    const dir = path.join(base, name);
+    for (const [file, text] of [
+      ['package.json', JSON.stringify({ name: 'shop', devDependencies: { '@angular/core': '21', '@angular/compiler-cli': '21', typescript: '5', eslint: '9', 'angular-eslint': '21', nx: '23' } })],
+      ['nx.json', '{}'],
+      ['tsconfig.base.json', '{}'],
+      ['apps/admin/project.json', JSON.stringify(projectJson)],
+      ['apps/admin/tsconfig.app.json', '{}'],
+    ]) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    }
+    g(dir, 'init', '-q');
+    g(dir, 'add', '-A');
+    g(dir, 'commit', '-qm', 'init');
+    const res = spawnSync(process.execPath, [INSTALL, dir], { encoding: 'utf8', env });
+    const stack = res.status === 0 ? JSON.parse(fs.readFileSync(path.join(dir, '.solo', 'config.json'), 'utf8')).stacks.find((s) => s.name === 'angular') : null;
+    return { res, stop: stack?.stop || [], full: stack?.full || [] };
+  };
+  const nxNg = nxRepo('nx vitest', {
+    name: 'admin',
+    root: 'apps/admin',
+    sourceRoot: 'apps/admin/src',
+    targets: { build: { executor: '@angular/build:application', options: { tsConfig: 'apps/admin/tsconfig.app.json' } }, test: { executor: '@angular/build:unit-test', options: { runner: 'vitest' } } },
+  });
+  const nxTests = nxNg.stop.find((st) => st.name === 'tests');
+  check(
+    'Nx (project.json, no angular.json): ngc checks the tsconfig the app builds with, the Stop stage runs the specs next to changed files through nx, the full stage runs every test target, and ESLint also checks templates',
+    nxNg.stop.find((st) => st.name === 'typecheck')?.run === 'npx --no-install ngc -p apps/admin/tsconfig.app.json --noEmit' &&
+      nxTests?.run === 'npx --no-install nx test admin --watch=false {files:--include}' &&
+      nxTests.relativeTo === 'apps/admin/src' &&
+      nxTests.related === 'spec' &&
+      nxTests.after === 'typecheck' &&
+      nxNg.full.find((st) => st.name === 'test')?.run === 'npx --no-install nx run-many -t test --watch=false' &&
+      (nxNg.stop.find((st) => st.name === 'lint')?.only || []).some((p) => p.includes('html')),
+    nxNg.res.stderr || JSON.stringify(nxNg),
+  );
+  const nxJest = nxRepo('nx jest', { name: 'admin', root: 'apps/admin', targets: { test: { executor: '@nx/jest:jest' } } });
+  check(
+    'Nx with a test runner that takes no --include (@nx/jest): no specs in the Stop stage, a note says why, and the full stage still runs them',
+    !nxJest.stop.some((st) => st.name === 'tests') && /takes no --include/.test(nxJest.res.stdout) && nxJest.full.some((st) => st.name === 'test'),
+    nxJest.res.stderr || nxJest.res.stdout.slice(-800),
+  );
   const dotnetRepo = (name, testCsproj) => {
     const dir = path.join(base, name);
     for (const [file, text] of [

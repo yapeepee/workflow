@@ -17,7 +17,7 @@
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # 應該顯示 132/132 passed
+node selftest.mjs              # 應該顯示 134/134 passed
 node install.mjs --user-only   # skills、子代理、狀態列、個人 CLAUDE.md → ~/.claude
 ```
 
@@ -83,7 +83,7 @@ git init
 ```
 
 - `.prettierrc` 是告訴安裝程式「這個專案用 Prettier」的訊號；沒有它，編輯後自動格式化會保持關閉。`-Encoding ascii` 是為了避免舊版 PowerShell 在檔案開頭寫入 BOM；在 WSL 裡改用 `echo '{}' > .prettierrc`。
-- Angular 專案請確認 `angular.json` 裡有 `test` target，沒有的話完整檢查不會跑測試。
+- Angular 專案請確認有 `test` target（在 `angular.json` 裡；Nx workspace 則在專案的 `project.json` 裡），沒有的話完整檢查不會跑測試。
 
 | 步驟 | 做法 |
 |---|---|

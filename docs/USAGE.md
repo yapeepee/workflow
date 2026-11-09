@@ -17,7 +17,7 @@ How to install it, use it day to day, configure it and troubleshoot it. The desi
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # should print 132/132 passed
+node selftest.mjs              # should print 134/134 passed
 node install.mjs --user-only   # skills, subagents, status line, personal CLAUDE.md → ~/.claude
 ```
 
@@ -83,7 +83,7 @@ git init
 ```
 
 - `.prettierrc` is the signal that tells the installer "this project uses Prettier"; without it, format-on-edit stays off. `-Encoding ascii` keeps older PowerShell versions from writing a BOM at the start of the file; in WSL use `echo '{}' > .prettierrc` instead.
-- For Angular, make sure `angular.json` has a `test` target; without one, the full check runs no tests.
+- For Angular, make sure the project has a `test` target (in `angular.json`, or in the project's `project.json` in an Nx workspace); without one, the full check runs no tests.
 
 | Step | How |
 |---|---|
