@@ -17,7 +17,7 @@
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # 應該顯示 134/134 passed
+node selftest.mjs              # 應該顯示 149/149 passed
 node install.mjs --user-only   # skills、子代理、狀態列、個人 CLAUDE.md → ~/.claude
 ```
 
@@ -53,7 +53,7 @@ dotnet tool install --global csharp-ls                 # C#（有 .NET 專案才
 選擇性設定（`.solo/config.json`）：
 
 - UI 專案可以開 token-guard：`"tokenGuard": { "enabled": true }`。page builder 這類會正當使用 `[style.*]` 綁定的專案，要把 `styleBinding` 關掉：`"tokenGuard": { "enabled": true, "rules": { "styleBinding": false } }`。
-- 裝了 Playwright 的話，把 `ui.enabled` 設成 `true`，`/check` 和 `/ship` 就會截圖當證據。
+- 裝了 Playwright 的話，把 `ui.enabled` 設成 `true`，`/check` 和 `/wrap` 就會截圖當證據。
 
 之後補裝了 ESLint、Prettier 設定或測試框架，在套件資料夾執行 `node install.mjs "D:\work\team-app" --reconfigure`。
 
@@ -91,7 +91,7 @@ git init
 | 2. 完整檢查（專案資料夾） | `node .solo/engine/check.mjs --stage full`；新專案應該全部 PASS，不需要 baseline |
 | 3. 產品規則和第一批決定 | 執行 `/product`，用訪談建立 `.solo/product.md`；在 `.solo/decisions.md` 寫下框架版本、狀態管理方式、樣式策略。`/spec` 規劃時會讀這兩份 |
 | 4. 從第一天開 token-guard | 在 `.solo/config.json` 加上 `"tokenGuard": { "enabled": true }`，並在 Tailwind v4 的 `@theme` 定義 token；新專案沒有舊違規，這是成本最低的時機 |
-| 5. 第一個任務 | 做一個最小的端到端功能（例如一個頁面加一支 API），確認 `/spec` → plan mode → `/phase` → `/ship` 在這個專案跑得通 |
+| 5. 第一個任務 | 做一個最小的端到端功能（例如一個頁面加一支 API），確認 `/spec` → plan mode → `/phase` → `/wrap` 在這個專案跑得通 |
 | 6. 把第一個功能變成標準做法 | 執行 `/architecture`：它把這個功能寫成第一批規則和參考檔案，之後的功能都照著做 |
 
 如果先安裝套件、之後才建立專案，執行一次 `node install.mjs "<repo>" --reconfigure`。
@@ -102,11 +102,11 @@ git init
 
 ```
 S（一小時內，只動一個區塊）
-  /spec → 實作 → /check → /ship
+  /spec → 實作 → /check → /wrap
 
 M（動到幾個檔案或模組）
   /spec → /clear → Shift+Tab 進 plan mode → 你核准 phase 計畫
-        → /phase（每個 phase 一次）→ /ship → /learn
+        → /phase（每個 phase 一次）→ /wrap → /learn
 
 L（跨模組，或超過一天）
   /spec 會先把它拆成幾個 M 任務
@@ -114,7 +114,7 @@ L（跨模組，或超過一天）
 專案層（偶爾做）
   /product       產品規則（P1…）：誰在用、核心流程、不做的事
   /architecture  架構規則（A1…）、每種改動的標準做法和參考檔案
-  每個任務的 /spec、/phase、/ship 都會對照這兩份
+  每個任務的 /spec、/phase、/wrap 都會對照這兩份
 
 需求（來了就收）
   /intake        Jira 卡、文件、照片或電話 → .solo/requirements/，一個功能一份檔案
@@ -122,7 +122,7 @@ L（跨模組，或超過一天）
 
 除了 phase 計畫之外，你只在兩個地方核准：M/L 任務的任務卡，以及需要新架構做法的時候（新的做法、新的依賴、結構調整、違反規則的補丁）。要改驗收條件時，Claude 也會先問你。/spec 會在規劃前先做「架構影響」：每種改動照哪個標準做法、參考哪個檔案。architecture.md 還沒寫的時候，它會拿最接近的既有功能當參考檔案，並提議把這個做法加進去。
 
-每個 `/phase`：只寫這個 phase 的測試 → 實作（加補丁前先做 fit check）→ 檢查 → 這個 phase 的 diff 大或有風險時才 code review → commit → 在 plan.md 標記完成。`/ship` 在最後一個 phase 之後跑一次：完整檢查、test guard、`/secure`（整個分支的安全審查）、比對架構決策和這個分支新增的補丁、寫 `ship.md`。
+每個 `/phase`：只寫這個 phase 的測試 → 實作（加補丁前先做 fit check）→ 檢查 → 這個 phase 的 diff 大或有風險時才 code review → commit → 在 plan.md 標記完成。`/wrap` 在最後一個 phase 之後跑一次：完整檢查、test guard、`/secure`（整個分支的安全審查）、比對架構決策和這個分支新增的補丁、寫 `ship.md`。
 
 完整的例子（每一步由誰做、用哪個模型、你要看什麼）見 [ARCHITECTURE §3](ARCHITECTURE.zh-TW.md)。
 
@@ -142,7 +142,7 @@ L（跨模組，或超過一天）
   - DS3 存款日期留空 · PROJ-48 · open Q31
   ```
   狀態說明程式做到了沒：`done (<任務>)`、`todo (<任務>)`，或在 `.solo/questions.md` 的那個問題還沒回答前標成 `open Q<n>`。規則原地修改，舊值記在 `.solo/history/requirements/deposit-slip.md`（`- 2026-10-27 · PROJ-52 · DS2 每頁 36 → 25 筆 · DS2`），所以讀規則時不會連歷史一起載入。
-- **怎麼送到 Claude 手上**：每個 session 只載入 `index.md`（一個功能一行，附上大家實際用的稱呼）。prompt 提到某個功能的關鍵字、或它的規則引用的卡號時，prompt hook 會告訴 Claude 該讀哪個檔案，規則到這時才載入。`/spec` 會先讀需求涉及的功能檔，把新增或改變的規則寫進功能檔，再寫任務卡，驗收條件會標出規則編號；`/ship` 把已證明的規則標成 done。
+- **怎麼送到 Claude 手上**：每個 session 只載入 `index.md`（一個功能一行，附上大家實際用的稱呼）。prompt 提到某個功能的關鍵字、或它的規則引用的卡號時，prompt hook 會告訴 Claude 該讀哪個檔案，規則到這時才載入。`/spec` 會先讀需求涉及的功能檔，把新增或改變的規則寫進功能檔，再寫任務卡，驗收條件會標出規則編號；`/wrap` 把已證明的規則標成 done。
 - **每次編輯都會檢查**：索引裡沒有的功能檔、沒有關鍵字的索引行、重複的編號、沒有狀態的規則，或問題已經回答、規則卻還標著 `open`，都會立刻交回給 Claude；放錯地方的紀錄也一樣（見下一節）。你也可以自己跑同樣的檢查：`node .solo/engine/requirements.mjs`。
 - **既有專案**：從正在做的功能開始。對它們來源的那張卡跑 `/intake`，或對舊的任務卡跑（`/intake .solo/tasks/<slug>/spec.md`，並說明這個任務已經出貨，規則就會從 `done` 開始）。
 - **hook 找不找得到，看關鍵字**：你提到某個功能、Claude 卻沒找到時，把你用的那個詞加進該功能的索引行。
@@ -155,8 +155,8 @@ L（跨模組，或超過一天）
 |---|---|---|---|
 | 決定 | `decisions.md`：目前有效的決定 | `history/decisions.md`：每個決定當時的原文 | 做出決定時就記進紀錄；決定改變時，取代 `decisions.md` 裡的那一筆 |
 | 已回答的問題 | `questions.md`：還沒回答的問題 | `history/questions.md`：劃掉的那行和答案 | 答案寫進它影響的規則之後（`/intake`、`/handoff`） |
-| 規則的舊值 | `requirements/<功能>.md`：規則 | `history/requirements/<功能>.md` | 規則改變或刪除時（`/intake`、`/spec`、`/ship`） |
-| 已出貨的任務 | `tasks/<slug>/`：進行中的任務 | `history/tasks/<slug>/` | `/ship` 結束時，透過 `node .solo/engine/requirements.mjs archive <slug>` |
+| 規則的舊值 | `requirements/<功能>.md`：規則 | `history/requirements/<功能>.md` | 規則改變或刪除時（`/intake`、`/spec`、`/wrap`） |
+| 已出貨的任務 | `tasks/<slug>/`：進行中的任務 | `history/tasks/<slug>/` | `/wrap` 結束時，透過 `node .solo/engine/requirements.mjs archive <slug>` |
 
 - **還成立的內容寫下來之前，什麼都不搬。** 檢查會抓工具看得到的部分：還留在 `questions.md` 的已回答問題、規則還標著 `open Q<n>` 的已搬移問題、沒有列出任何規則的已搬移問題（`affects: <編號>`，或 `affects: none`）、還留在功能檔裡的 Change log、在 `decisions.md` 裡但紀錄裡沒有的決定，以及日期已經沒有有效決定的「decisions <日期>」引用（在 `CLAUDE.local.md`、`product.md`、`architecture.md`、功能檔或任務卡裡）。任務卡引用的規則還不存在、或還是 `todo (<slug>)`，以及任務卡完全沒有引用規則時，`archive` 都會拒絕搬。
 - **它看不到的部分**：規則的文字有沒有真的寫進答案，以及只被部分取代的決定，還成立的部分有沒有留下來。這兩件交給你本來就會做的核准：`/intake` 會回報它改了哪些規則，`/learn` 改 decisions 之前會先給你看 diff。
@@ -200,9 +200,9 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 | 單獨為一個 phase 先寫測試 | `/test-first [n]` | 另一個子代理先寫會失敗的測試（`/phase` 已經包含這一步）；你只要檢查測試名稱 |
 | 遇到 bug | `/bugfix <症狀>` | 先重現問題、找出根因、加上回歸測試，最後才修 |
 | 覺得做完了 | `/check` | 跑完整的 lint、型別檢查、測試和 build |
-| 要交出去（最後一個 phase 之後） | `/ship` | 完整檢查、`/secure`、比對架構決策和 `architecture.md`、逐條對照驗收條件；共用 repo 只把 commit 計畫和 PR 說明寫進 `ship.md`，由你自己 commit |
+| 要交出去（最後一個 phase 之後） | `/wrap` | 完整檢查、`/secure`、比對架構決策和 `architecture.md`、逐條對照驗收條件；共用 repo 只把 commit 計畫和 PR 說明寫進 `ship.md`，由你自己 commit |
 | 想提早做安全審查 | `/secure [重點]` | 對照 `.solo/security.md` 仔細審整個分支；第一次會和你一起建立這份威脅模型 |
-| 要 Claude 代為 commit 或開 PR | `/ship commit` 或 `/ship pr` | 每次 commit 和 push 之前都會先問你 |
+| 要 Claude 代為 commit 或開 PR | `/wrap commit` 或 `/wrap pr` | 每次 commit 和 push 之前都會先問你 |
 | 任務結束 | `/learn` | 記錄這次的教訓；同一個錯誤（pattern）第三次出現時，改成機械檢查 |
 | context 超過 60%，或要離開一小時以上 | `/handoff`，再 `/clear` | 先把這個 session 確定的需求寫下來，再把進度寫進檔案，新 session 自動接上 |
 | 想比較幾種做法 | `/proto <想法>` | 做 2 到 3 個丟棄式原型；選定方向後再走 `/spec` |
@@ -220,6 +220,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 - 每一輪結束前，套件會檢查這一輪改過的檔案。檢查失敗時，Claude 會自己修，最多 3 輪；之後暫停，直到下一次編輯。PASS 訊息會顯示每一步花了幾秒。
 - 測試被刪除、被註解掉、被加上 skip，或斷言變少時，Claude 會被擋一次並要說明理由；之後的 PASS 訊息會一直列出這些檔案。
 - 改動的行出現 suppression（`as any`、`@ts-ignore`、`eslint-disable` 等）、空的 catch、workaround 註解或架構規則禁止的寫法時，Claude 會被擋一次並要做 fit check；之後的 PASS 訊息會一直列出這些檔案。
+- 回合中改動了檢查本身（在 `.solo/config.json` 關掉或改寫某個步驟、放寬 ignore 或 allow 清單、把失敗記進 `.solo/baseline/`、改到 `.solo/checks/` 或 engine 的檔案）時，Claude 會被擋一次，必須改回去，或說明這是你要求的。訊息會逐項列出改動，你看到的那一行會留著它，直到你的下一則訊息。經由 shell 指令做的改動也抓得到，因為比對的是這些檔案在回合開始時的狀態。記錄 baseline（`check.mjs --update-baseline`）在執行前會先問你。
 - 失敗的原因只有依賴壞掉（例如 `node_modules` 沒裝好）時，不會擋 Claude，而是直接告訴你要執行哪個還原指令。
 - Claude 發現和任務無關的問題時，會記進 `.solo/inbox.md`，不會當場處理。
 - 開新 session、`/clear` 或 compact 之後，目前的任務卡（含 Change log）、目前的 phase 和進度會自動載入。
@@ -258,7 +259,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 
 安裝程式會看最近 200 個 commit：只要有不是你（依 `git config user.email` 判斷）的作者，就當成共用 repo，只有一位同事在寫的專案也算。也可以用 `--shared` 或 `--personal` 直接指定。安裝程式最後會印出 `Mode: shared repo` 或 `Mode: personal repo`。共用 repo 裡：
 
-- `/ship` 預設是 `manual`：跑完檢查和 review 之後，只把檔案清單、commit 計畫和 PR 說明寫進 `ship.md`（最後會跟著任務搬到 `.solo/history/tasks/<slug>/`），不執行任何會寫入的 git 指令。想讓 Claude 代勞，要明確下 `/ship commit`、`/ship pr` 或 `/ship direct`，而且 commit、push 仍然會先問你。
+- `/wrap` 預設是 `manual`：跑完檢查和 review 之後，只把檔案清單、commit 計畫和 PR 說明寫進 `ship.md`（最後會跟著任務搬到 `.solo/history/tasks/<slug>/`），不執行任何會寫入的 git 指令。想讓 Claude 代勞，要明確下 `/wrap commit`、`/wrap pr` 或 `/wrap direct`，而且 commit、push 仍然會先問你。
 - `/phase` 在每個 phase 結束時，只把這個 phase 的 commit（檔案和訊息）寫進 `ship.md`，請你 commit 之後才做下一個 phase。
 - `/sweep` 不 commit、不切分支，把每一組刪除和建議的 commit 訊息記在 `.solo/` 裡。
 - 編輯後的自動格式化只保留落在改動附近的結果。格式化工具如果會改到沒人動過的行，檔案就還原成格式化前的內容，避免一行修改變成整個檔案的 diff。
@@ -280,13 +281,14 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 |---|---|---|
 | 補裝了 ESLint、Prettier 設定或測試框架 | `node install.mjs "D:\work\team-app" --reconfigure`（重新偵測 `stacks`，保留 tokenGuard、ship 等其他設定；舊檔備份成 `.solo/config.backup.json`） | 套件資料夾 |
 | 別人也開始 commit 這個 repo | `node install.mjs "D:\work\team-app" --shared --reconfigure` | 套件資料夾 |
-| 套件更新了 | `node install.mjs --user-only --force`，再對每個專案執行 `node install.mjs "D:\work\team-app" --force`（`CLAUDE.local.md`、`config.json`、rules、`product.md`、`architecture.md` 不會被覆寫；`settings.local.json` 會合併，舊版的套件 hook 會被換掉，你自己的 hook 保留；舊版寫入的 `opusplan` 會被移除，改用 Claude Code 的預設模型。舊版的 `CLAUDE.local.md` 只會補上兩行匯入，新版的 Workflow 另存成 `.solo/CLAUDE.local.suggested.md`：請 Claude「把 suggested 檔的 Map、Workflow 和 Compact instructions 合併進 CLAUDE.local.md，保留我加的行」） | 套件資料夾 |
+| 套件更新了 | `node install.mjs --user-only --force`，再對每個專案執行 `node install.mjs "D:\work\team-app" --force`（`CLAUDE.local.md`、`config.json`、rules、`product.md`、`architecture.md` 不會被覆寫；`settings.local.json` 會合併，舊版的套件 hook 會被換掉，你自己的 hook 保留，套件的每條 Bash 權限規則也會再寫一條給 Claude Code 的 PowerShell 工具（Bash 規則管不到它）；舊版寫入的 `opusplan` 會被移除，改用 Claude Code 的預設模型。舊版的 `CLAUDE.local.md` 只會補上兩行匯入，新版的 Workflow 另存成 `.solo/CLAUDE.local.suggested.md`：請 Claude「把 suggested 檔的 Map、Workflow 和 Compact instructions 合併進 CLAUDE.local.md，保留我加的行」） | 套件資料夾 |
+| 安裝的版本早於 `/ship` 改名為 `/wrap`（2026-12） | 同樣那兩個指令。加上 `--force` 時，安裝程式會移除套件舊的 `~/.claude/skills/ship`（你自己的 `ship` skill 不動），並把每個專案的 `CLAUDE.local.md` 和需求索引裡套件寫的那幾行改成 `/wrap`；你改寫過、仍寫著 `/ship` 的行，會在說明裡列出行數，由你自己改。從 Claude Code 2.1.333 起，打 `/ship` 執行的是 Claude Code 自己的指令，它會 commit、push 並開 pull request；升級前寫下的 `progress.md` 或任務卡可能還寫著 `/ship`。想在某個專案隱藏那個指令，它的文件給的設定是 `"skillOverrides": { "ship-local": "off", "steward": "off" }`（這裡沒有驗證過） | 套件資料夾 |
 | 手動跑快速檢查 | `node .solo/engine/check.mjs --stage stop --changed` | 專案資料夾 |
 | 手動檢查測試有沒有變弱 | `node .solo/engine/test-guard.mjs --base auto` | 專案資料夾 |
 | 列出這個分支新增的補丁（suppression、空的 catch、workaround 註解、違反的架構規則） | `node .solo/engine/patch-guard.mjs --base auto` | 專案資料夾 |
 | 確認結構調整的 phase 沒有改到任何斷言 | `node .solo/engine/test-guard.mjs --structural` | 專案資料夾 |
 | 看錯誤類別的趨勢和一再重複的錯誤 | `node .solo/engine/ledger.mjs list --since 30d` | 專案資料夾 |
-| Stop hook 的某一步每輪都很慢（PASS 訊息會顯示秒數，例如每輪都超過 20 秒） | 把那一步從 `.solo/config.json` 的 `stop` 移到 `full`，只在 `/check` 和 `/ship` 時跑 | 專案資料夾 |
+| Stop hook 的某一步每輪都很慢（PASS 訊息會顯示秒數，例如每輪都超過 20 秒） | 把那一步從 `.solo/config.json` 的 `stop` 移到 `full`，只在 `/check` 和 `/wrap` 時跑 | 專案資料夾 |
 | 全專案稽核寫死的設計值 | `node .solo/engine/token-guard.mjs <files>` | 專案資料夾 |
 | 結果出現 `ENV:`，或 `Cannot find module '...node_modules...'` | `npm ci`（.NET 用 `dotnet restore`）；這是依賴壞掉，不是程式碼的問題 | 專案資料夾 |
 | 結果出現 `CHANGED FILES:`（檢查改到了檔案） | `git restore <那些檔案>`，再修正 `.solo/config.json` 裡那個指令 | 專案資料夾 |
@@ -318,7 +320,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 | `stacks[]` | 每個專案區塊一組設定：`name`、`root`（相對 repo 根目錄）、`files`（glob，相對 root） |
 | `stacks[].format` | 每次編輯後對該檔案執行的格式化指令，`{file}` 會換成檔案路徑；`null` 表示關閉 |
 | `stacks[].stop[]` | Stop hook 執行的快速檢查：`{ name, run, only?, timeoutSec?, baseline?, related?, relativeTo?, after?, each? }`；`{files}` 會換成這一輪改過的檔案，`{files:--include}` 會在每個檔案前面加上這個參數。`related` 把檔案換成對應的測試：`spec`（每個檔案旁的 spec）或 `dotnet`（會用到改動專案的測試專案）；`relativeTo` 讓路徑從子資料夾算起（Angular 專案的 sourceRoot）；`after` 在指定的步驟失敗時跳過這一步；`each` 對每個檔案各跑一次指令（`{file}`） |
-| `stacks[].full[]` | `/check` 和 `/ship` 執行的完整檢查 |
+| `stacks[].full[]` | `/check` 和 `/wrap` 執行的完整檢查 |
 | `limits` | `outputLines`（交給 Claude 的錯誤行數上限，預設 30）、`stopRetries`（Stop hook 最多擋幾輪，預設 3）、各類 timeout |
 | `review` | `minLines`（改動達到這個行數就要 review，預設 300）、`splitLines`（達到就建議拆 PR，預設 400）、`alwaysPaths`（碰到就一定 review 的路徑）、`ignore`（不計入行數的檔案，例如 lockfile） |
 | `disabledSteps` | 暫時停用的檢查步驟，例如 `["angular/test"]`；`--reconfigure` 不會清掉它 |
@@ -329,6 +331,8 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 | `ship` | `mode`：`manual`（只準備，不動 git；共用 repo 的預設）、`commit`（只在本機 commit）、`pr`、`direct`；`base`（比較基準，空白表示自動偵測） |
 | `proto` | `dir`：`/proto` 放原型的資料夾（相對 repo 根目錄，安裝時已排除在 git 之外） |
 | `ignore` | 不追蹤也不檢查的路徑 |
+
+這個檔案請在回合之間自己改。Claude 工作期間對這個檔案、`.solo/baseline/`、`.solo/checks/` 或 engine 的改動，check guard 會回報（§6）。
 
 沒有被偵測到的專案類型，可以手動加一個 stack，例如：
 

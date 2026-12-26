@@ -52,7 +52,7 @@
 
 - **Anthropic**：所有人的正式職稱都是 Member of Technical Staff。根據第三方整理的訪談，Claude Code 團隊有五種角色（Prototyper、Builder、Sweeper、Grower、Maintainer），成員每週依需要輪換。Cat Wu 也描述過 PM 會寫原型、設計師會 ship code。
 - **為什麼有效**：固定分工會產生交接成本和等待時間。一個人本來就身兼所有角色，真正的問題不是「誰來做」，而是「現在該切換到哪一種工作模式」。
-- **這裡的做法**：每個角色是一個指令，不是常駐的 agent：Prototyper 對應 `/proto`，Builder 對應 `/spec` → `/phase` → `/ship`，Sweeper 對應 `/sweep`，Maintainer 對應 `/bugfix`，Grower 對應 `/retro` 和 `/refresh`。大多數指令設成只有你能呼叫，不呼叫時連描述都不佔 context。
+- **這裡的做法**：每個角色是一個指令，不是常駐的 agent：Prototyper 對應 `/proto`，Builder 對應 `/spec` → `/phase` → `/wrap`，Sweeper 對應 `/sweep`，Maintainer 對應 `/bugfix`，Grower 對應 `/retro` 和 `/refresh`。大多數指令設成只有你能呼叫，不呼叫時連描述都不佔 context。
 
 ### 1.7 找出瓶頸，解決瓶頸
 
@@ -102,7 +102,7 @@
 
 | Anthropic 的做法 | 一人版的做法 |
 |---|---|
-| Labs 孵化、Product 放大 | `/proto`（丟棄式原型）和 `/spec` → `/ship`（正式實作） |
+| Labs 孵化、Product 放大 | `/proto`（丟棄式原型）和 `/spec` → `/wrap`（正式實作） |
 | 統一職稱，角色每週輪換 | 你身兼所有角色；角色是指令，不是常駐 agent |
 | 共用 CLAUDE.md，每週更新 | `CLAUDE.local.md` 控制在 150 行內，由 `/learn` 提出更新 |
 | 同一種意見重複三到四次就寫成 lint rule | ledger 第三次出現就提示 ESCALATE |
@@ -121,7 +121,7 @@
 | 1. `/spec`（在新 session 執行） | Opus，effort max | 回答產品問題（S/M 最多 3 題；L 或模糊的需求會逐題訪談）；M/L 核准任務卡；需要新架構做法時核准 | context 很小，這時切換模型幾乎沒有代價；主 session 自己讀相關程式，scout 只做窮舉搜尋 |
 | 2. plan mode（M 以上） | Opus；規劃 session 一開始打 `/effort max` | 讀 phase 計畫（約 150 行以內，每個 phase 註明照哪個標準做法），核准或修正 | 需要全局的旁支工作用 fork，沿用 prompt cache |
 | 3. `/phase`（每個 phase 一次） | test-author 先寫這個 phase 的測試，主 session 照參考檔案實作（都用預設模型） | 看測試名稱和斷言：這是槓桿最高的 review；共用 repo 由你自己 commit | Stop hook 自動驗證；commit 前對照參考檔案；review gate 只量這個 phase 的 diff |
-| 4. `/ship`（最後一個 phase 之後） | 主 session 加 runner；`/secure` 由 security-reviewer 在全新的 context 審整個分支 | 看安全審查報告、`ship.md` 和高風險路徑的 diff | code review 已經在各個 phase 做過；安全審查每個任務一次 |
+| 4. `/wrap`（最後一個 phase 之後） | 主 session 加 runner；`/secure` 由 security-reviewer 在全新的 context 審整個分支 | 看安全審查報告、`ship.md` 和高風險路徑的 diff | code review 已經在各個 phase 做過；安全審查每個任務一次 |
 | 5. `/learn` | 預設模型 | 核准記憶和規則的變更 | 每次最多 5 條 |
 
 context 用量超過 50–60%，或你要離開超過一小時，先 `/handoff` 再 `/clear`。新 session 開始時，SessionStart hook 會自動載入任務卡（含 Change log）、目前的 phase 和進度。做到一半改需求時，Claude 先分級再處理（見 §18.4）。
@@ -133,7 +133,7 @@ context 用量超過 50–60%，或你要離開超過一小時，先 `/handoff` 
 3. 按 Shift+Tab 進 plan mode。Opus 提出三個 phase：API 加上 from、to 參數和 EF Core 查詢；Angular 的日期元件和 signal 狀態；串接和端到端驗證。你核准後，計畫存成 `plan.md`。
 4. `/phase`（第 1 個）。test-author 只寫 phase 1 的 .NET 端點測試，目前全部失敗；你花兩分鐘看測試名稱。實作時，每一輪結束前 Stop hook 對改過的 `.cs` 跑 `dotnet build`，失敗就讓 Claude 自己修。review gate 量到這個 phase 改了 120 行、沒有碰到高風險路徑，所以跳過 code review。這是團隊 repo，所以 Claude 把這個 phase 的 commit 寫進 `ship.md`，由你自己 commit。
 5. `/phase`（第 2、3 個）。同樣的迴圈；Angular 的檔案由 Stop hook 跑 eslint 和 `ngc --noEmit`（連 template 一起做型別檢查）。
-6. `/ship`。`ng test`、`ng build`、`dotnet test` 全部通過。`/secure` 由 security-reviewer 審整個分支：它追蹤新的端點（誰能呼叫、查詢是不是只回傳呼叫者有權看的訂單），列出驗證過的規則，沒有發現。`snap.mjs` 截下桌面版和手機版的畫面；PR 說明和量測紀錄寫進 `ship.md`，由你自己 push、開 PR。在個人 repo 可以用 `/ship pr`，Claude 會在 commit 和 push 前各問你一次。
+6. `/wrap`。`ng test`、`ng build`、`dotnet test` 全部通過。`/secure` 由 security-reviewer 審整個分支：它追蹤新的端點（誰能呼叫、查詢是不是只回傳呼叫者有權看的訂單），列出驗證過的規則，沒有發現。`snap.mjs` 截下桌面版和手機版的畫面；PR 說明和量測紀錄寫進 `ship.md`，由你自己 push、開 PR。在個人 repo 可以用 `/wrap pr`，Claude 會在 commit 和 push 前各問你一次。
 7. `/learn`。Claude 記下一條教訓：「EF 的日期比較要先統一成 UTC」，類別 `api-contract`、pattern `ef-utc-dates`，並提議在 `.solo/rules/dotnet.md` 加一行規則。
 
 ## 4. 記憶與知識的分層
@@ -169,13 +169,13 @@ context 用量超過 50–60%，或你要離開超過一小時，先 `/handoff` 
 | 層級 | 觸發時機 | 內容 | 時間 | 對 token 的影響 |
 |---|---|---|---|---|
 | PostToolUse hook | 每次編輯檔案 | 格式化該檔案；選用的 token-guard | 通常 1 到 2 秒 | 沒有違規就是 0 |
-| Stop hook | 每一輪結束，而且這一輪有編輯 | 對改過的檔案跑 lint、typecheck、相關測試；test guard 比對測試有沒有變弱，patch guard 看改動的行有沒有加了補丁 | 數秒到數十秒 | 失敗才回傳錯誤行 |
+| Stop hook | 每一輪結束，而且這一輪有編輯或改動了檢查本身 | 對改過的檔案跑 lint、typecheck、相關測試；test guard 比對測試有沒有變弱，patch guard 看改動的行有沒有加了補丁，check guard 看這一輪有沒有改動檢查本身 | 數秒到數十秒 | 失敗才回傳錯誤行 |
 | `/check` | 宣稱完成之前 | 完整 lint、測試、build，UI 截圖 | 分鐘級 | 只回傳摘要 |
 | `/phase` | 每個 phase | 這個 phase 的測試和快速檢查；review gate 只量這個 phase 的 diff，大或有風險才 `/code-review` | 視 phase 大小 | review 只在需要時跑 |
-| `/ship` | 每個任務一次 | 完整檢查、test guard、還沒 review 過的改動、`/secure`（整個分支的安全審查）、比對架構決策 | 分鐘級 | 安全審查每個任務一次 |
+| `/wrap` | 每個任務一次 | 完整檢查、test guard、還沒 review 過的改動、`/secure`（整個分支的安全審查）、比對架構決策 | 分鐘級 | 安全審查每個任務一次 |
 | `/sweep` | 每週 | 死碼、依賴、TODO | 視專案而定 | 候選清單最多 20 項 |
 
-### 5.2 讓檢查可信又省 token 的九個機制
+### 5.2 讓檢查可信又省 token 的十個機制
 
 1. **摘要輸出。** check runner 只把錯誤行（附一行上下文）和 log 路徑交給 Claude，其餘輸出寫進 `.solo/logs/`。Claude 需要更多資訊時再自己讀 log。
 2. **重試上限。** Stop hook 最多連續擋三輪。第三輪之後還是失敗，就讓 Claude 停下，並暫停檢查到下一次編輯，避免修不好的錯誤一直燒額度。
@@ -184,8 +184,9 @@ context 用量超過 50–60%，或你要離開超過一小時，先 `/handoff` 
 5. **token-guard 只看改動的行。** 它用 `git diff HEAD` 找出和 HEAD 不同的行，只回報這些行上的違規。舊檔案原有的寫死色碼不算在這次編輯頭上，Claude 也就不會順手去改一堆和任務無關的地方。要稽核整個專案時，手動執行 `node .solo/engine/token-guard.mjs <files>`。
 6. **分辨「環境壞掉」和「程式碼有錯」。** `node_modules` 沒裝好或只裝一半時，每個檢查都會出現 `Cannot find module '...node_modules...'`。這不是改程式碼能修好的；如果照常擋下 Claude，它可能去改程式碼，或執行 `npm install` 改寫團隊的 lockfile。所以 runner 把這類失敗標成 `ENV`，並附上正確的還原指令（`npm ci`、`pnpm install --frozen-lockfile`、`dotnet restore`）；只有環境錯誤時，Stop hook 不擋 Claude，改成直接告訴你該執行哪個指令；`--update-baseline` 也不會把環境錯誤記成已知問題。安裝時就會檢查直接依賴的入口檔是否存在，提早發現問題；新增或移除依賴的指令都列在 ask 規則裡。
 7. **檢查本身不能改檔案。** 團隊的 lint script 常帶著 `--fix`（實際在一個團隊 repo 遇過），照原樣執行就會改寫團隊的檔案。所以安裝程式遇到會改檔案的 script（`--fix`、`--write`、`-u`）時不照原樣執行：單一的 eslint 或 ng lint 呼叫會拿掉 `--fix` 再執行，其他情況改用單純的 `eslint .`。runner 另外在每個步驟前後比對被追蹤檔案相對 HEAD 的 diff，步驟執行後有檔案不一樣，那一步就算失敗並列出被改的檔案（`CHANGED FILES`），Stop hook 也會把它交給你，而不是擋下 Claude。同一類的防護還有：測試執行器連測試都載入不了（例如 Karma 的 `Found 1 load error`）時，代表一個測試都沒跑，這種結果不能記進 baseline，否則這一步會在零個測試的情況下變綠燈；報告會標成 `SUITE DID NOT RUN`，可以先用 `disabledSteps` 暫時停用。
-8. **看得到成本。** Stop hook 每一輪都會跑，所以 PASS 訊息會列出每一步花了幾秒。某一步每輪都很慢（例如超過 20 秒），就把它從 `stop` 移到 `full`，只在 `/check` 和 `/ship` 時跑。
+8. **看得到成本。** Stop hook 每一輪都會跑，所以 PASS 訊息會列出每一步花了幾秒。某一步每輪都很慢（例如超過 20 秒），就把它從 `stop` 移到 `full`，只在 `/check` 和 `/wrap` 時跑。
 9. **檢查通過時也要看 diff。** 讓檢查變綠最便宜的方法就是補丁：`as any`、`@ts-ignore`、`eslint-disable`、`#pragma warning disable`、吞掉錯誤的 catch。檢查通過時看不到它，而禁止它的規則以前只是文字，而且只在檢查失敗時才出現。所以 Stop hook 也對這一輪改過的行跑 patch guard（HEAD 裡原本就有的行不算這次編輯的決定，測試檔交給 test guard）：新的補丁擋一次，要求做 fit check（§19），之後 PASS 訊息會一直列出這個檔案。它找的東西分成兩層，因為一行算不算補丁要看架構：套件自己的清單（讓檢查閉嘴的寫法），以及專案架構規則宣告的 pattern（§19.3）。和 test guard 一樣是純文字比對，不花 token。
+10. **看守檢查本身。** 上面每一項都信任檢查的結果，而檢查涵蓋什麼，是由檢查不會去看的檔案決定的：`.solo/config.json` 裡的步驟和 ignore、allow 清單，`.solo/baseline/` 裡的已知問題，`.solo/checks/` 裡的腳本，以及 engine。這些檔案是私有的，git 看不到它們的 diff，Stop hook 又忽略 `.solo/`。把失敗的步驟關掉，或把今天的失敗記成已知，就能讓檢查全綠而不留痕跡；`--update-baseline` 甚至因為套件腳本的 allow 規則而免詢問。所以 check guard 在回合開始時（prompt hook）記下這些檔案，回合結束時比對。它比對的是檔案的狀態，不是編輯事件，因為經由 shell 指令改的檔案不會產生編輯事件。每個改動擋一次並逐項列出（移除了哪個步驟、清單多了哪一項、已知問題的數量），之後留在你看到的訊息裡，直到你的下一則訊息；`--update-baseline` 也移到 ask 規則。它防的是貪方便的捷徑，不是刻意破壞（§13）。
 
 ### 5.3 規則升級的階梯
 
@@ -208,7 +209,7 @@ context 用量超過 50–60%，或你要離開超過一小時，先 `/handoff` 
 - **證據**：每個發現都要附上具體攻擊（送什麼請求、哪一行放行），寫不出來就不算發現；報告也要列出驗證過、確認成立的規則，所以 0 個發現代表「這些都查過了」。主 session 會再逐一嘗試推翻每個發現。
 - **重複的規則交給機器**：同一條規則被違反三次（ledger 的 pattern），就寫成檢查腳本，讓審查的注意力留給全貌。
 
-代價：強模型每個任務讀一次整個分支；分支很大時注意力會變薄，所以任務要切小（phase 迴圈），重複的規則要機械化。時機是 `/ship` 時跑一次；想提早看時，隨時可以手動跑 `/secure`，它每次都看目前為止的全貌。
+代價：強模型每個任務讀一次整個分支；分支很大時注意力會變薄，所以任務要切小（phase 迴圈），重複的規則要機械化。時機是 `/wrap` 時跑一次；想提早看時，隨時可以手動跑 `/secure`，它每次都看目前為止的全貌。
 
 ## 6. 算力預算（Max 5x）
 
@@ -256,9 +257,9 @@ hook 的指令是一小段啟動程式：從 `CLAUDE_PROJECT_DIR`（session 開�
 
 ### 7.3 共用 repo 模式
 
-私有安裝保證套件的檔案不進版控，但套件的行為還是可能碰到團隊看得到的東西：`/ship` 會 commit 和 push、`/sweep` 會 commit、格式化工具可能重排整個檔案、token-guard 會建議在程式碼裡加註解。所以安裝程式會看最近 200 個 commit：只要有不是你（依 `git config user.email` 判斷）的作者，就在 `.solo/config.json` 寫入 `"shared": true`，只有一位同事在寫的專案也算。新電腦還沒設定 `user.email` 時，所有作者都算別人，結果偏向保守。也可以用 `--shared`、`--personal` 直接指定。共用 repo 裡：
+私有安裝保證套件的檔案不進版控，但套件的行為還是可能碰到團隊看得到的東西：`/wrap` 會 commit 和 push、`/sweep` 會 commit、格式化工具可能重排整個檔案、token-guard 會建議在程式碼裡加註解。所以安裝程式會看最近 200 個 commit：只要有不是你（依 `git config user.email` 判斷）的作者，就在 `.solo/config.json` 寫入 `"shared": true`，只有一位同事在寫的專案也算。新電腦還沒設定 `user.email` 時，所有作者都算別人，結果偏向保守。也可以用 `--shared`、`--personal` 直接指定。共用 repo 裡：
 
-- `/ship` 預設 `manual`：檢查和 review 照跑，但只把檔案清單、commit 計畫和 PR 說明寫進 `.solo/tasks/<slug>/ship.md`，不執行任何會寫入的 git 指令。`/ship commit`、`/ship pr`、`/ship direct` 是明確的要求，而且 commit、push 仍然會先問你。
+- `/wrap` 預設 `manual`：檢查和 review 照跑，但只把檔案清單、commit 計畫和 PR 說明寫進 `.solo/tasks/<slug>/ship.md`，不執行任何會寫入的 git 指令。`/wrap commit`、`/wrap pr`、`/wrap direct` 是明確的要求，而且 commit、push 仍然會先問你。
 - `/phase` 在每個 phase 結束時，只把這個 phase 的 commit 寫進 `ship.md`，請你 commit 之後才做下一個 phase。
 - `/sweep` 不 commit、不切分支，把每組刪除和建議的 commit 訊息記在 `.solo/`。
 - PostToolUse hook 在格式化前後各算一次「這個檔案相對 HEAD 改到哪幾行」（兩次都以 HEAD 的行號計算，所以可以直接比較）。格式化如果改到距離這次改動超過 3 行、原本沒人動過的行，就把檔案還原成格式化前的內容。格式本來就一致的檔案照常格式化；格式不一致的舊檔案，不會因為改一行就變成整個檔案的 diff。這兩種情況都用真的 Prettier 3 驗證過。
@@ -278,10 +279,12 @@ git 把被 ignore 的檔案視為可以覆蓋。萬一隊友 commit 了同名的
 Max 方案預設是 auto mode，由分類器審查每個動作。套件的 settings 在這之上加了三層規則，寫在 `.claude/settings.local.json`，只對你生效。
 
 - **deny**：禁止讀取 `.env`、`.env.local`、`.env.*.local`、`.env.production`、`*.pem`、`*.pfx`、`*.p12`、`secrets/` 目錄，也禁止 `git push --force` 和 `git push -f` 的各種寫法。`--force-with-lease` 不在禁止範圍內，但所有 push 都會先問你。
-- **ask**：commit、push、`git reset --hard`、`git clean`、`git rebase`、刪除分支、合併 PR、發佈套件、`dotnet ef database`、`DROP TABLE`、`DROP DATABASE`、`TRUNCATE TABLE`、AWS 的刪除與終止指令，以及新增或移除依賴（`npm install`、`pnpm add`、`dotnet add` 等）都會先問你。官方文件說明 ask 規則在 auto mode 下仍然有效。
+- **ask**：記錄 baseline（`check.mjs --update-baseline`）、commit、push、`git reset --hard`、`git clean`、`git rebase`、刪除分支、合併 PR、發佈套件、`dotnet ef database`、`DROP TABLE`、`DROP DATABASE`、`TRUNCATE TABLE`、AWS 的刪除與終止指令，以及新增或移除依賴（`npm install`、`pnpm add`、`dotnet add` 等）都會先問你。官方文件說明 ask 規則在 auto mode 下仍然有效。
 - **allow**：套件自己的腳本，以及 `git add`、`git switch`、`git worktree list`。依官方文件，auto mode 會先比對 allow、ask、deny 規則，符合的直接決定、不送分類器，所以也省下分類器的呼叫。auto mode 會自動停用範圍過寬的 allow 規則（例如 `Bash(*)`）；被停用的規則改由分類器審查，功能不受影響。
 
-`.claude/` 是 Claude Code 的受保護路徑，Claude 修改 `.claude/settings.local.json` 時會交給分類器判斷或問你。`.solo/` 裡的規則和設定不是受保護路徑，所以 `/learn` 和 `/refresh` 都規定先給你看 diff、等你核准才寫入，取代前身 harness 的正式修憲流程。
+上面為 Bash 寫的每條規則，安裝時都會再寫一條給 PowerShell 工具。在 Windows 上，Claude Code 可以經由這個工具執行指令，而為 Bash 寫的規則管不到它：在 Claude Code 2.1.358 上，deny `Bash(git log *)` 時，同一個指令經由 PowerShell 照樣執行；deny `PowerShell(git log *)` 時才被拒絕。第二條規則由安裝程式從第一條產生，所以 `kit/settings.json` 裡每條規則只寫一次，兩者不會各改各的。同一次檢查也確認：同一個指令同時符合 ask 和 allow 規則時 ask 優先，所以 `--update-baseline` 會先問你、其他 check 指令維持免詢問；deny 裡的 `Read(**/.env)` 也擋得住 PowerShell 的 `Get-Content`。
+
+`.claude/` 是 Claude Code 的受保護路徑，Claude 修改 `.claude/settings.local.json` 時會交給分類器判斷或問你。`.solo/` 裡的規則和設定不是受保護路徑，所以 `/learn` 和 `/refresh` 都規定先給你看 diff、等你核准才寫入，取代前身 harness 的正式修憲流程。回合中對 config、baseline、`.solo/checks/` 或 engine 的任何改動，不管經由哪個工具，check guard（§5.2）都會回報。
 
 套件自己的 git 指令全部是唯讀的，而且都設定 `GIT_OPTIONAL_LOCKS=0`：`git status` 不去更新索引，statusline 每次刷新時，都不會和你（或 VS Code）正在執行的 git 搶 `.git/index.lock`。VS Code 的背景 git 也是用同樣的設定。
 
@@ -350,21 +353,23 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 - **prompt hook 比對的是字，不是意思。** 只有某個功能的關鍵字、或它引用的來源卡號出現在 prompt 裡，hook 才會點出那個功能：沒人列進去的同義詞會漏掉（把它加進該功能的索引行），太短或太常見的關鍵字則會太常點到。它自己從不載入規則，所以漏掉時，只是換成 Claude 自己去找，不會把過時的規則塞進 context（§20）。
 - **紀錄的檢查看的是編號、狀態和日期，不是意思。** 它抓得到已回答、規則卻還在等的問題，紀錄裡沒有、或被取代之後還被引用的決定，以及規則還沒到位的任務；它判斷不了規則的文字有沒有真的寫進答案。決定只用日期引用，所以同一天有好幾筆決定時，只要其中一筆還有效，引用就會通過；用 `grep -r` 搜整個 `.solo/` 也仍然會搜到 history（§21）。
 - **baseline 比對是啟發式的。** 它以錯誤訊息的文字為 key，所以同一個檔案裡訊息完全相同的新錯誤，會被當成舊錯誤。
-- **Bash 權限規則是文字比對，不是安全邊界**（見 §8）。
+- **Bash 和 PowerShell 的權限規則是文字比對，不是安全邊界**（見 §8）。
+- **Stop hook 只看得到經由 Edit 或 Write 編輯的檔案。** 用 shell 指令改的檔案（`sed`、程式碼產生器、手動執行的 formatter）不會觸發編輯事件，所以不會進到 Stop hook 檢查的清單：在 `/check` 或 `/wrap` 執行之前，它沒有快速檢查、沒有 test guard，也沒有 patch guard。2026-12-26 實測：`sed` 加上 `as any`、`rm` 刪掉一個 spec 之後，Stop hook 沒有任何輸出；對同一個檔案做一次 Edit 之後，三項都觸發。把 working tree 和回合開始時的狀態相比（check guard 對套件自己的檔案就是這樣做），可以補上這個缺口；還沒有做。
+- **check guard 防的是捷徑，不是刻意破壞。** 它把套件的 config、baseline、檢查腳本和 engine，和回合開始時記在暫存資料夾裡的快照相比。改寫 engine 的回合也能改寫這個 guard，改寫快照的回合可以藏住自己的改動。它也分不出改動是誰做的：Claude 工作期間你自己改的檔案，會算在這個回合頭上。登記 hook 的 `.claude/settings.local.json` 交給 Claude Code 的受保護路徑（§8）。
 - **換行必須是 LF。** 安裝程式用以 `\n` 錨定的 regex 解析模板。git clone 由 `.gitattributes` 保證 LF；用其他方式複製、被轉成 CRLF 的檔案，會讓規則模板的 front matter 剝不乾淨。
 - **安全審查的成本。** `/secure` 讓強模型每個任務讀一次整個分支；分支很大時注意力會變薄。對策是把任務切小（phase）、把重複的規則機械化。
-- **phase 迴圈和 `/secure` 還沒在真實任務上量過。** 它們是從一個真實專案的紀錄推出來的（見 §17），效果要看 `/ship` 的量測紀錄和 `/retro`。
+- **phase 迴圈和 `/secure` 還沒在真實任務上量過。** 它們是從一個真實專案的紀錄推出來的（見 §17），效果要看 `/wrap` 的量測紀錄和 `/retro`。
 - **patch guard 是 regex。** 它只抓得到一行就看得出來的補丁：套件自己的清單（suppression、空的 catch、workaround 註解），以及專案架構規則宣告的 pattern。沒有規則描述的 special case、flag 參數、幾乎照抄的函式沒有這種標記，只能靠 fit check（§19）和 review。
-- **小 phase 不會經過 code review。** 改動低於 `review.minLines`、也沒碰到高風險路徑的 phase，不經 code review 就直接 commit；`/ship` 只審還沒 commit 的改動，所以一個由很多小 phase 組成的任務，可能完全沒經過新 context 的 review；`/phase` 和 `/ship` 的架構比對，是寫程式的同一個 session 在審自己。regex 抓不到的語意補丁，正是要靠這種 review 才抓得到。把門檻改成「上次 review 之後累計的行數」、而不是每個 phase 各算，可以補上這個缺口；目前還沒做。
-- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過，2026-10-23 加入相關測試後的 102 項在 macOS（Node 26）上通過，2026-10-27 加入 Angular 逐專案 typecheck 後的 103 項，以及同一天加入需求這一層（§20）後的 115 項也通過，2026-11-03 加入紀錄這一層（§21）後的 132 項也通過，2026-11-09 加入 Nx workspace 後的 134 項也通過（Node 24）；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。2026-11-09 也在一個真實的 Nx workspace（Angular 21）上跑過安裝程式和檢查，但不是一整個任務。macOS 只跑過 selftest，以及 Stop 階段相關測試的人工檢查。
+- **小 phase 不會經過 code review。** 改動低於 `review.minLines`、也沒碰到高風險路徑的 phase，不經 code review 就直接 commit；`/wrap` 只審還沒 commit 的改動，所以一個由很多小 phase 組成的任務，可能完全沒經過新 context 的 review；`/phase` 和 `/wrap` 的架構比對，是寫程式的同一個 session 在審自己。regex 抓不到的語意補丁，正是要靠這種 review 才抓得到。把門檻改成「上次 review 之後累計的行數」、而不是每個 phase 各算，可以補上這個缺口；目前還沒做。
+- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過，2026-10-23 加入相關測試後的 102 項在 macOS（Node 26）上通過，2026-10-27 加入 Angular 逐專案 typecheck 後的 103 項，以及同一天加入需求這一層（§20）後的 115 項也通過，2026-11-03 加入紀錄這一層（§21）後的 132 項也通過，2026-11-09 加入 Nx workspace 後的 134 項也通過（Node 24），2026-12-26 加入 `/ship` 改名、PowerShell 規則和 check guard 後的 149 項在 Windows 11 原生環境通過（Node 22）；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。2026-11-09 也在一個真實的 Nx workspace（Angular 21）上跑過安裝程式和檢查，但不是一整個任務。macOS 只跑過 selftest，以及 Stop 階段相關測試的人工檢查。
 - **能省多少額度，目前沒有量化數據。** 請用 `/usage` 的 attribution 和 statusline 自己量。
-- **Claude Code 變化很快。** 套件用到的功能多在 v2.1.2xx 之後才有，安裝前先 `claude update`。
+- **Claude Code 變化很快。** 套件用到的功能多在 v2.1.2xx 之後才有，安裝前先 `claude update`。它也會佔用名稱：2.1.333 加入了自己的 `/ship`（commit、push、開 pull request），在這個指令可用的地方不再載入同名的個人 skill。changelog 沒有這一條，規則寫在文件的 skills 頁面。套件的 `/ship` 因此改名為 `/wrap`（2026-12），kit 的 skill 用到 Claude Code 保留的名稱時，selftest 現在會失敗。
 - **Anthropic 公布的數字**（80% 的合併程式碼、每人 8 倍的合併量、200% 的產出成長）多數是自我報告，而且以行數計算。這個架構不追求這些數字，也不用程式碼行數當指標。
 
 ## 14. 四週導入順序
 
 1. **第一週，只用核心**：安裝套件，只開一個 session，使用 `/spec`、plan mode、`/phase`、Stop hook、`/check`、`/handoff` 和 `/learn`，觀察 statusline 上的額度變化。
-2. **第二週，加入出貨流程**：開始用 `/ship`（第一次 `/secure` 會和你一起建立威脅模型），用 worktree 同時跑兩個任務，執行一次 `/fewer-permission-prompts`。
+2. **第二週，加入出貨流程**：開始用 `/wrap`（第一次 `/secure` 會和你一起建立威脅模型），用 worktree 同時跑兩個任務，執行一次 `/fewer-permission-prompts`。
 3. **第三週，加入進階工具**：開始用 `/proto` 和 `/bugfix`；UI 專案開啟 token-guard，並設定 snap 截圖。
 4. **第四週，開始維護迴圈**：第一次 `/retro`、`/sweep` 和 `/refresh`，刪掉沒用到的東西，把已經證明有用的 skill 搬到個人層。
 
@@ -398,11 +403,11 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 
 2026 年 9 月，套件比對了 Anthropic 官方的最佳實踐和十幾位實務者公開的做法（Mitchell Hashimoto、OpenAI、HumanLayer、Harper Reed、Kent Beck、Simon Willison、Armin Ronacher、Peter Steinberger、Addy Osmani、Superpowers、Beads、Ralph），也參考 METR、DORA 的研究，以及 Birgitta Böckeler 對 spec-driven development 的評估。多數做法套件原本就有，下面五項是新加的。
 
-1. **test guard**（`kit/engine/test-guard.mjs`）。Kent Beck 列出三個該叫停 agent 的訊號，其中一個是作弊：停用或刪掉測試讓它通過。原本套件只在 Stop hook 的訊息裡用文字要求不要這樣做，現在改成機械比對：把改過的測試檔和 HEAD 比較，測試數量變少（包括被註解掉）、新增 skip / only / focus 標記、斷言變少，或整個測試檔被刪除，都算「變弱」。支援 Jasmine、Jest、Vitest、xUnit、NUnit、MSTest 和 pytest 的寫法；用 `mv` 搬移的檔案不算刪除。Stop hook 對同一組發現只擋一次，要求 Claude 復原或用一句話說明理由；之後放行，但 PASS 訊息會一直列出這些檔案，讓你在 commit 前看到。`/ship` 用 `--base auto` 對整個分支再跑一次，結果寫進 `ship.md`。這是純文字比對，不花 token，也不需要跑測試。
+1. **test guard**（`kit/engine/test-guard.mjs`）。Kent Beck 列出三個該叫停 agent 的訊號，其中一個是作弊：停用或刪掉測試讓它通過。原本套件只在 Stop hook 的訊息裡用文字要求不要這樣做，現在改成機械比對：把改過的測試檔和 HEAD 比較，測試數量變少（包括被註解掉）、新增 skip / only / focus 標記、斷言變少，或整個測試檔被刪除，都算「變弱」。支援 Jasmine、Jest、Vitest、xUnit、NUnit、MSTest 和 pytest 的寫法；用 `mv` 搬移的檔案不算刪除。Stop hook 對同一組發現只擋一次，要求 Claude 復原或用一句話說明理由；之後放行，但 PASS 訊息會一直列出這些檔案，讓你在 commit 前看到。`/wrap` 用 `--base auto` 對整個分支再跑一次，結果寫進 `ship.md`。這是純文字比對，不花 token，也不需要跑測試。
 2. **code intelligence plugins**。官方 marketplace 的 `typescript-lsp` 和 `csharp-lsp` 讓 Claude 每次編輯後就看到 language server 的型別錯誤，不必等 Stop hook。它們裝在個人層，所以安裝程式只檢查是否已安裝，缺的列在 Notes。TypeScript 的 language server 不檢查 Angular 範本，所以 Stop hook 的 `ngc` 仍然保留；Angular 規則檔另外提醒 Claude 在 VS Code 用 `getDiagnostics` 讀 Problems 面板。
 3. **`/spec` 的訪談模式和自足的 spec**。依 Anthropic 的建議，L 任務或模糊的需求改用 AskUserQuestion 逐題訪談。spec 範本新增「涉及的檔案與介面」、「預估改動檔案數」和「端到端驗證」，目標是讓一個沒看過對話的新 session 也能照著實作。M 任務寫完 spec 後先 `/clear` 再進 plan mode，計畫寫成幾個階段，每個階段列出會改的檔案和驗證指令。這是 HumanLayer 的做法：review 槓桿最高的地方是計畫，不是程式碼。
 4. **`.solo/inbox.md`**。Steve Yegge 的 Beads 規則是：超過約兩分鐘的工作就記下來，不要當場做。套件原本只要求「記下來、不要順手修」，沒規定記在哪裡；現在 Claude 把順手發現的問題寫進這個私人檔案，`/spec`（不帶參數時）、`/sweep`、`/retro` 和 `/handoff` 都會讀它。完整的 Beads 會在 repo 裡建立資料夾，對一個人的規模來說太重。
-5. **結構與行為分開，改動太大就拆**。Kent Beck 的 Tidy First 規則是結構改動（重新命名、搬移、抽出）和行為改動分開提交，而且結構先做；DORA 2025 把「小批次」和「良好的版本控制習慣」列為讓 AI 發揮效果的七項能力之二。所以 `ship.md` 的 commit 計畫分成結構和行為兩組；改動達到 `review.splitLines`（預設 400 行）時，review gate 會印出 `SPLIT SUGGESTED`，`/ship` 先提出拆分方式再繼續。
+5. **結構與行為分開，改動太大就拆**。Kent Beck 的 Tidy First 規則是結構改動（重新命名、搬移、抽出）和行為改動分開提交，而且結構先做；DORA 2025 把「小批次」和「良好的版本控制習慣」列為讓 AI 發揮效果的七項能力之二。所以 `ship.md` 的 commit 計畫分成結構和行為兩組；改動達到 `review.splitLines`（預設 400 行）時，review gate 會印出 `SPLIT SUGGESTED`，`/wrap` 先提出拆分方式再繼續。
 
 刻意不採用的有五項，理由都是成本或風險：Ralph loop（Huntley 自己說不會用在既有 codebase）；Superpowers 為每個小任務各開一個 subagent 再逐一 review 的模式（Max 5x 撐不住）；spec-kit 和 Kiro 這類完整的 spec-driven 工具（Böckeler 用 Kiro 修一個小 bug 就得到 16 條驗收條件）；同時開 3 到 8 個 agent（瓶頸會變成 review）；讓 agent 自己 commit（和共用 repo 的規則衝突）。
 
@@ -416,7 +421,7 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 4. **ledger 誤觸發。** ESCALATE 在 5 個類別觸發，只有 1 個真的變成機械檢查；其餘都是同屬一類、但不是同一種錯誤。→ 升級改成計算 pattern（同一個錯誤），類別只看趨勢。
 5. **模型寫死在過時的價目表上。** `opusplan` 讓實作跑在 Sonnet 上，前提是 Opus 貴很多，所以前幾個里程碑很可能是 Sonnet 5 寫的。Opus 5.5 降價、Sonnet 5.5 推出之後，這個前提就不成立了。→ 套件不再指定 session 的模型，test-author 和 security-reviewer 沿用主模型，重新安裝時會移除舊的 `opusplan`。
 
-另外，Stop hook 每一輪的秒數從沒被記錄過，所以 PASS 訊息現在會列出每一步的秒數。判斷這些修正有沒有效，要看 `/ship` 的量測紀錄和 `/retro`，不靠感覺：METR 2025 年的研究裡，開發者覺得自己快了 20%，實際上慢了 19%。
+另外，Stop hook 每一輪的秒數從沒被記錄過，所以 PASS 訊息現在會列出每一步的秒數。判斷這些修正有沒有效，要看 `/wrap` 的量測紀錄和 `/retro`，不靠感覺：METR 2025 年的研究裡，開發者覺得自己快了 20%，實際上慢了 19%。
 
 ## 18. 全局觀：主 session、產品與架構規則、需求變更（2026-09）
 
@@ -455,7 +460,7 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 
 1. 規劃前：`/spec` 的「架構影響」寫出每種改動照哪個標準做法、參考哪個檔案。需要新做法、新依賴或規則的例外時，先問你，這是兩個核准點之一。
 2. 實作中：`/phase` 照參考檔案寫，commit 前再對照一次參考檔案和規則。加補丁之前，fit check（§19）決定這個改動要照擁有者的位置寫、先調整結構，還是登記成補丁。能用工具檢查的規則，由 `/architecture` 提議改成測試：.NET 用 NetArchTest 或 ArchUnitNET，TypeScript 用 eslint-plugin-boundaries 或 dependency-cruiser。只寫在文件裡的規則遲早會被違反，寫成測試的不會。
-3. 出貨前：`/ship` 比對整個分支和 `architecture.md`；新出現、之後還會重複的改動種類，提議成新的標準做法。
+3. 出貨前：`/wrap` 比對整個分支和 `architecture.md`；新出現、之後還會重複的改動種類，提議成新的標準做法。
 
 另一篇 2026 年的研究（兩個 agent 在真實 repo 上的消融實驗）發現，換 context 策略沒有明顯改變正確率，失敗多半出在實作本身：功能設計、選哪個做法、細節怎麼接。所以這裡靠明確的參考檔案、機械檢查和 review，而不是把更多說明塞進 context。
 
@@ -473,7 +478,7 @@ Claude 只能提議修改驗收條件，不能自己改；SessionStart 會把 Ch
 
 ### 18.5 還沒驗證的部分
 
-這一節的機制來自 Claude Code 的文件和上面的外部研究。selftest 只涵蓋 engine 的部分：Change log 的注入、安裝程式建立並匯入這兩份文件，以及舊版 `CLAUDE.local.md` 的升級。它們能不能讓新功能更一致、讓計畫少重做，要看 `/ship` 的量測紀錄、code review 的發現數和 `/retro`。
+這一節的機制來自 Claude Code 的文件和上面的外部研究。selftest 只涵蓋 engine 的部分：Change log 的注入、安裝程式建立並匯入這兩份文件，以及舊版 `CLAUDE.local.md` 的升級。它們能不能讓新功能更一致、讓計畫少重做，要看 `/wrap` 的量測紀錄、code review 的發現數和 `/retro`。
 
 ## 19. 補丁與例外：fit check（2026-10）
 
@@ -498,13 +503,13 @@ Claude 只能提議修改驗收條件，不能自己改；SessionStart 會把 Ch
 
 在大型專案裡，這裡需要的「全局」是這個概念的足跡，不是整個 codebase：補丁幾乎都是關於單一概念的決定，就算整個 codebase 放不進一個 context，這個概念的足跡也放得下。而且足跡每次做決定時都從程式碼重新取得，不靠記憶延續，因為 session 對程式的理解每經過一次 compact 和 `/clear` 就變少一些，搜尋讀到的永遠是現在的程式。
 
-同一個檢查也用在任務的其他時間點。`/spec` 規劃時就檢查足跡，概念散在多處的話，結構調整的 phase 會排在任何程式之前；`/bugfix` 發現同一種 bug 出現在好幾個地方時也用它，因為這代表這個概念沒有單一的擁有者；`/ship` 列出整個分支新增的補丁；`/architecture` 在 Shape 寫出每個核心決定由哪個模組負責，機械檢查也從這些擁有權規則開始。
+同一個檢查也用在任務的其他時間點。`/spec` 規劃時就檢查足跡，概念散在多處的話，結構調整的 phase 會排在任何程式之前；`/bugfix` 發現同一種 bug 出現在好幾個地方時也用它，因為這代表這個概念沒有單一的擁有者；`/wrap` 列出整個分支新增的補丁；`/architecture` 在 Shape 寫出每個核心決定由哪個模組負責，機械檢查也從這些擁有權規則開始。
 
 ### 19.3 工具負責的部分
 
 最直覺的修法是調低 review 門檻，但用 Donella Meadows 的話說，那只是調整參數，是最弱的一種槓桿。fit check 改的是規則（每個補丁之前都有一個決策點），patch guard 和 Known deviations 改的是資訊流（下一次決定和下一個 session 看得到什麼），Done 的定義改的是目標：任務要等它保留的每個補丁都登記了才算完成。
 
-- **patch guard** 確保決定一定會發生。一行算不算補丁要看架構，所以它找的東西分成兩層。套件自己的清單涵蓋讓檢查閉嘴的寫法（`@ts-ignore`、`as any`、`!`、`eslint-disable`、`#pragma warning disable`、`# type: ignore`）、空的 catch，以及作者自己標成 workaround 的地方。它們違反的是套件自己的架構：由工具判定做對了沒，所以在每個專案都算，只有專案刻意允許的地方例外：`patchGuard.allow`，預設是自動產生的程式碼，也可以是包無型別第三方 API 的 adapter。其他寫法只有相對於特定架構才算補丁：有 `TenantPolicy` 負責這個決定時，依 tenant id 分支就是補丁，只有一個客戶的產品則是設計；錯誤必須往上丟時，回傳 null 的 catch 是補丁，在 `TryGet` 裡則是設計。所以這一層來自專案自己的規則：`/architecture` 把每一條「一行程式就能違反」的規則變成 `.solo/config.json` 裡的一條 `patchGuard.patterns`，擁有者的路徑設成允許；ledger 升級這類錯誤時，`/learn` 也會加一條。發現會帶出它違反的規則，fit check 就從那條規則開始。guard 只掃這一輪改動的行；新的發現擋一次並要求 fit check，之後 PASS 訊息會一直列出這個檔案。`/ship` 用它掃整個分支。
+- **patch guard** 確保決定一定會發生。一行算不算補丁要看架構，所以它找的東西分成兩層。套件自己的清單涵蓋讓檢查閉嘴的寫法（`@ts-ignore`、`as any`、`!`、`eslint-disable`、`#pragma warning disable`、`# type: ignore`）、空的 catch，以及作者自己標成 workaround 的地方。它們違反的是套件自己的架構：由工具判定做對了沒，所以在每個專案都算，只有專案刻意允許的地方例外：`patchGuard.allow`，預設是自動產生的程式碼，也可以是包無型別第三方 API 的 adapter。其他寫法只有相對於特定架構才算補丁：有 `TenantPolicy` 負責這個決定時，依 tenant id 分支就是補丁，只有一個客戶的產品則是設計；錯誤必須往上丟時，回傳 null 的 catch 是補丁，在 `TryGet` 裡則是設計。所以這一層來自專案自己的規則：`/architecture` 把每一條「一行程式就能違反」的規則變成 `.solo/config.json` 裡的一條 `patchGuard.patterns`，擁有者的路徑設成允許；ledger 升級這類錯誤時，`/learn` 也會加一條。發現會帶出它違反的規則，fit check 就從那條規則開始。guard 只掃這一輪改動的行；新的發現擋一次並要求 fit check，之後 PASS 訊息會一直列出這個檔案。`/wrap` 用它掃整個分支。
 - **`test-guard --structural`** 證明結構調整的 phase 沒有改行為。Martin Fowler 對 refactoring 的定義是「不改變外部可見行為」的內部結構改動，而測試就是這個行為的規格，所以原本的每個斷言都必須逐字保留。所有改到的測試檔合在一起比對，所以把測試搬到別的檔案沒有問題。
 - **把擁有權寫成架構測試**，讓放錯地方的程式直接讓檢查失敗：`architecture.md` 寫明某個決定由哪個模組負責之後，NetArchTest、eslint-plugin-boundaries、dependency-cruiser，或 `.solo/checks/` 裡的私人腳本，就能讓在別的地方做這個決定的改動檢查失敗。
 - **Known deviations** 把每個決定帶進之後的 session：它打斷了先例迴圈，也是 rule of three 計數的來源。`ship.md` 記錄每個任務新增和移除了幾個，`/retro` 看這個數字是不是只增不減。
@@ -540,7 +545,7 @@ selftest 涵蓋 engine 的部分：patch guard 只看改動的行、擋一次的
 取用不靠模型記得要去查：
 
 - **prompt hook**（UserPromptSubmit）會點出 prompt 裡出現關鍵字、或出現它所引用來源卡號的每個功能檔。它只加檔名，從不加規則：一個指標只佔一行，規則則在真正需要時，從檔案整份讀進來。Kiro 的 `fileMatch` steering 和 Claude Code 的 path-scoped rules 是碰到某類檔案才載入；這裡把同樣的觸發式載入用在話題上，因為需求在任何程式碼出現之前就會被討論。
-- **skill 在固定的時間點讀取。** `/spec` 先讀需求涉及的功能檔，把這次新增或改變的規則先寫進功能檔，再寫任務卡，並在驗收條件標出規則編號；`/phase` 讀它的驗收條件所引用的規則；`/ship` 把已證明的規則標成 `done`，並記下實作它的檔案；`/bugfix` 先拿回報的 bug 對照規則，因為規則本來就要求的行為是需求變更，不是 bug。
+- **skill 在固定的時間點讀取。** `/spec` 先讀需求涉及的功能檔，把這次新增或改變的規則先寫進功能檔，再寫任務卡，並在驗收條件標出規則編號；`/phase` 讀它的驗收條件所引用的規則；`/wrap` 把已證明的規則標成 `done`，並記下實作它的檔案；`/bugfix` 先拿回報的 bug 對照規則，因為規則本來就要求的行為是需求變更，不是 bug。
 
 落檔也不靠記得：
 
@@ -583,8 +588,8 @@ selftest 涵蓋 engine 和安裝程式（見 README）。人工檢查：2026-10-
 |---|---|---|---|
 | 決定 | `decisions.md`：目前有效的 | `history/decisions.md`：每個決定當時的原文 | `/learn`、`/product`、`/spec`，在做出或改變決定的時候 |
 | 已回答的問題 | `questions.md`：還沒回答的 | `history/questions.md`：劃掉的那行和答案 | `/intake`、`/handoff` |
-| 規則的舊值 | `requirements/<功能>.md` | `history/requirements/<功能>.md` | `/intake`、`/spec`、`/ship` |
-| 已出貨的任務 | `tasks/<slug>/` | `history/tasks/<slug>/` | `/ship`，透過 `requirements.mjs archive` |
+| 規則的舊值 | `requirements/<功能>.md` | `history/requirements/<功能>.md` | `/intake`、`/spec`、`/wrap` |
+| 已出貨的任務 | `tasks/<slug>/` | `history/tasks/<slug>/` | `/wrap`，透過 `requirements.mjs archive` |
 
 這需要的是另一個檔案，不是一個標記：留在現況檔裡的刪除線或「已取代」標籤，仍然會被每一次整份讀檔載入、被每一次 grep 搜到。
 

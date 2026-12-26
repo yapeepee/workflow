@@ -17,7 +17,7 @@ How to install it, use it day to day, configure it and troubleshoot it. The desi
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # should print 134/134 passed
+node selftest.mjs              # should print 149/149 passed
 node install.mjs --user-only   # skills, subagents, status line, personal CLAUDE.md → ~/.claude
 ```
 
@@ -53,7 +53,7 @@ If you use Claude Code inside WSL, do this section inside WSL too: Windows and W
 Optional settings (`.solo/config.json`):
 
 - UI projects can turn on token-guard: `"tokenGuard": { "enabled": true }`. Projects such as page builders, which use `[style.*]` bindings legitimately, should turn `styleBinding` off: `"tokenGuard": { "enabled": true, "rules": { "styleBinding": false } }`.
-- If Playwright is installed, set `ui.enabled` to `true`, and `/check` and `/ship` will take screenshots as evidence.
+- If Playwright is installed, set `ui.enabled` to `true`, and `/check` and `/wrap` will take screenshots as evidence.
 
 If you later add ESLint, a Prettier config or a test framework, run `node install.mjs "D:\work\team-app" --reconfigure` in the kit folder.
 
@@ -91,7 +91,7 @@ git init
 | 2. Full check (project folder) | `node .solo/engine/check.mjs --stage full`; a new project should pass everything, with no baseline needed |
 | 3. Product rules and first decisions | Run `/product` to build `.solo/product.md` through an interview; write the framework version, state management approach and styling strategy in `.solo/decisions.md`. `/spec` reads both when planning |
 | 4. Turn on token-guard from day one | Add `"tokenGuard": { "enabled": true }` to `.solo/config.json` and define tokens in Tailwind v4's `@theme`; a new project has no old violations, so this is the cheapest moment |
-| 5. First task | Build a minimal end-to-end feature (for example one page plus one API) to confirm that `/spec` → plan mode → `/phase` → `/ship` works in this project |
+| 5. First task | Build a minimal end-to-end feature (for example one page plus one API) to confirm that `/spec` → plan mode → `/phase` → `/wrap` works in this project |
 | 6. Make the first feature the recipe | Run `/architecture`: it writes this feature up as the first rules and reference files, and later features follow them |
 
 If you installed the kit before creating the project, run `node install.mjs "<repo>" --reconfigure` once.
@@ -102,11 +102,11 @@ If you installed the kit before creating the project, run `node install.mjs "<re
 
 ```
 S (under an hour, one area)
-  /spec → implement → /check → /ship
+  /spec → implement → /check → /wrap
 
 M (a few files or modules)
   /spec → /clear → Shift+Tab into plan mode → you approve the phase plan
-        → /phase (once per phase) → /ship → /learn
+        → /phase (once per phase) → /wrap → /learn
 
 L (cross-cutting, or more than a day)
   /spec splits it into M tasks first
@@ -114,7 +114,7 @@ L (cross-cutting, or more than a day)
 Project level (now and then)
   /product       product rules (P1…): who uses it, core flows, what it does not do
   /architecture  architecture rules (A1…), the recipe and reference file for each kind of change
-  every task's /spec, /phase and /ship checks against both
+  every task's /spec, /phase and /wrap checks against both
 
 Requirements (as they arrive)
   /intake        a Jira card, a document, a photo or a call → .solo/requirements/, one file per feature
@@ -122,7 +122,7 @@ Requirements (as they arrive)
 
 Besides the phase plan, you approve at two points: the task card of an M or L task, and anything that needs a new architectural pattern (a new way of doing something, a new dependency, a structural change, a patch that breaks a rule). A change to an acceptance line also waits for you. Before planning, /spec checks the architecture impact: which recipe each kind of change follows, and which reference file. While architecture.md is not written yet, it takes the closest existing feature as the reference and proposes adding that recipe.
 
-Each `/phase`: tests for this phase only → implement (with a fit check before any patch) → check → code review (only when this phase's diff is large or risky) → commit → mark it done in plan.md. `/ship` runs once, after the last phase: the full check, the test guard, `/secure` (a security review of the whole branch) and a check against the architecture decisions and the patches the branch adds, and then it writes `ship.md`.
+Each `/phase`: tests for this phase only → implement (with a fit check before any patch) → check → code review (only when this phase's diff is large or risky) → commit → mark it done in plan.md. `/wrap` runs once, after the last phase: the full check, the test guard, `/secure` (a security review of the whole branch) and a check against the architecture decisions and the patches the branch adds, and then it writes `ship.md`.
 
 For a complete example (who does each step, with which model, and what you review), see [ARCHITECTURE §3](ARCHITECTURE.md).
 
@@ -142,7 +142,7 @@ A requirement that reaches you in a Jira card, a document, a photo or a call bel
   - DS3 the deposit date stays blank · PROJ-48 · open Q31
   ```
   The status says whether the code does it yet: `done (<task>)`, `todo (<task>)`, or `open Q<n>` while that question in `.solo/questions.md` waits for an answer. A rule changes in place; its old value goes to `.solo/history/requirements/deposit-slip.md` (`- 2026-10-27 · PROJ-52 · DS2 36 → 25 rows per page · DS2`), so reading the rules never loads their history.
-- **How it reaches Claude**: only `index.md` (one line per feature, with the words people use for it) loads every session. When a prompt mentions one of a feature's keywords, or a card its rules cite, the prompt hook tells Claude which file to read; the rules load only then. `/spec` reads the features a request touches and writes new or changed rules into their files before the task card, whose acceptance lines then cite rule ids; `/ship` marks the proven rules done.
+- **How it reaches Claude**: only `index.md` (one line per feature, with the words people use for it) loads every session. When a prompt mentions one of a feature's keywords, or a card its rules cite, the prompt hook tells Claude which file to read; the rules load only then. `/spec` reads the features a request touches and writes new or changed rules into their files before the task card, whose acceptance lines then cite rule ids; `/wrap` marks the proven rules done.
 - **Checked on every edit**: a feature file missing from the index, an index line without keywords, an id used twice, a rule without a status, or a rule still `open` on an answered question goes straight back to Claude, and so does a record kept in the wrong place (next section). You can run the same check with `node .solo/engine/requirements.mjs`.
 - **An existing project**: start with the features you are working on. `/intake` the card they came from, or an old task card (`/intake .solo/tasks/<slug>/spec.md`, saying the task has shipped, so its rules start as `done`).
 - **The hook finds what the keywords say**: when Claude misses a feature you mentioned, add the word you used to that feature's index line.
@@ -155,8 +155,8 @@ The current files say what holds now; `.solo/history/` keeps what used to, and n
 |---|---|---|---|
 | A decision | `decisions.md`: the decisions in effect | `history/decisions.md`: every decision as it was made | Logged when it is made; a changed decision replaces its entry in `decisions.md` |
 | An answered question | `questions.md`: open questions | `history/questions.md`: the struck line with its answer | Once the rules it affects say the answer (`/intake`, `/handoff`) |
-| A rule's old value | `requirements/<feature>.md`: the rules | `history/requirements/<feature>.md` | Whenever a rule changes or is removed (`/intake`, `/spec`, `/ship`) |
-| A shipped task | `tasks/<slug>/`: tasks in progress | `history/tasks/<slug>/` | At the end of `/ship`, through `node .solo/engine/requirements.mjs archive <slug>` |
+| A rule's old value | `requirements/<feature>.md`: the rules | `history/requirements/<feature>.md` | Whenever a rule changes or is removed (`/intake`, `/spec`, `/wrap`) |
+| A shipped task | `tasks/<slug>/`: tasks in progress | `history/tasks/<slug>/` | At the end of `/wrap`, through `node .solo/engine/requirements.mjs archive <slug>` |
 
 - **Nothing moves before what still holds is written down.** The check catches what a tool can see: an answered question left in `questions.md`, a moved question whose rule still says `open Q<n>`, a moved question that names no rule (`affects: <ids>`, or `affects: none`), a Change log left in a feature file, a decision in `decisions.md` that is not in the log, and a `decisions <date>` citation (in `CLAUDE.local.md`, `product.md`, `architecture.md`, a feature file or a task card) whose date has no decision in effect. `archive` refuses a task while a rule its card cites is missing or still `todo (<slug>)`, and a card that cites no rule at all.
 - **What it cannot see**: whether a rule's wording really carries the answer, and whether a partly replaced decision kept the parts that still hold. Those go through approvals you already give: `/intake` reports the rules it changed, and `/learn` shows the decisions diff first.
@@ -200,9 +200,9 @@ You do not have to spot these yourself: when a changed line adds a suppression, 
 | Writing the tests for one phase first, on their own | `/test-first [n]` | A separate subagent writes failing tests first (`/phase` already includes this step); you only review the test names |
 | A bug | `/bugfix <symptom>` | Reproduces it, finds the root cause, adds a regression test, and only then fixes it |
 | You think it's done | `/check` | Runs the full lint, type check, tests and build |
-| Handing it over (after the last phase) | `/ship` | Runs the full check, `/secure`, a check against the architecture decisions and `architecture.md`, and maps every acceptance line to its proof; in a shared repo it only writes the commit plan and PR description to `ship.md`, and you commit yourself |
+| Handing it over (after the last phase) | `/wrap` | Runs the full check, `/secure`, a check against the architecture decisions and `architecture.md`, and maps every acceptance line to its proof; in a shared repo it only writes the commit plan and PR description to `ship.md`, and you commit yourself |
 | You want a security review early | `/secure [focus]` | Reviews the whole branch carefully against `.solo/security.md`; on the first run, it builds that threat model with you |
-| You want Claude to commit or open the PR | `/ship commit` or `/ship pr` | Asks you before every commit and push |
+| You want Claude to commit or open the PR | `/wrap commit` or `/wrap pr` | Asks you before every commit and push |
 | End of a task | `/learn` | Records the lessons; when the same mistake (pattern) shows up a third time, it becomes a mechanical check |
 | Context above 60%, or leaving for more than an hour | `/handoff`, then `/clear` | Requirements settled in the session are written down first; then progress goes to a file, and the new session picks it up automatically |
 | Comparing approaches | `/proto <idea>` | Builds 2 to 3 throwaway prototypes; once you pick a direction, it goes through `/spec` |
@@ -220,6 +220,7 @@ The main session reads the code, analyses and designs itself, because a subagent
 - Before each turn ends, the kit checks the files changed in that turn. When a check fails, Claude fixes it itself, for up to 3 rounds; after that the check pauses until the next edit. The PASS message shows how many seconds each step took.
 - When a test is deleted, commented out, marked skip, or loses assertions, Claude is blocked once and must explain why; after that, every PASS message keeps listing those files.
 - When a changed line adds a suppression (`as any`, `@ts-ignore`, `eslint-disable` …), an empty catch, a workaround comment or a pattern an architecture rule forbids, Claude is blocked once and must run the fit check; after that, every PASS message keeps listing those files.
+- When a turn changes what the checks verify (a step switched off or rewritten in `.solo/config.json`, an ignore or allow list widened, failures recorded in `.solo/baseline/`, a file of `.solo/checks/` or of the engine edited), Claude is blocked once and must put it back or say that you asked for it. The message lists each change, and the line you see keeps it until your next message. Changes made through a shell command are caught too, because the files are compared with their state when the turn began. Recording a baseline (`check.mjs --update-baseline`) asks you before it runs.
 - When the only cause of a failure is broken dependencies (for example a `node_modules` that is not installed properly), Claude is not blocked; you are told which restore command to run instead.
 - When Claude notices a problem unrelated to the task, it writes it to `.solo/inbox.md` instead of dealing with it on the spot.
 - After a new session, `/clear` or a compact, the current task card (with its Change log), the current phase and progress load automatically.
@@ -258,7 +259,7 @@ The main session reads the code, analyses and designs itself, because a subagent
 
 The installer looks at the last 200 commits: if any author is not you (judged by `git config user.email`), the repo counts as shared, even when a single colleague is the only other author. You can also force it with `--shared` or `--personal`. The installer ends by printing `Mode: shared repo` or `Mode: personal repo`. In a shared repo:
 
-- `/ship` defaults to `manual`: after the checks and review, it only writes the file list, commit plan and PR description to `ship.md` (which moves with the task to `.solo/history/tasks/<slug>/` at the end), and runs no git command that writes. To have Claude do it, you must explicitly run `/ship commit`, `/ship pr` or `/ship direct`, and it still asks you before every commit and push.
+- `/wrap` defaults to `manual`: after the checks and review, it only writes the file list, commit plan and PR description to `ship.md` (which moves with the task to `.solo/history/tasks/<slug>/` at the end), and runs no git command that writes. To have Claude do it, you must explicitly run `/wrap commit`, `/wrap pr` or `/wrap direct`, and it still asks you before every commit and push.
 - `/phase` only writes each phase's commit (files and message) to `ship.md` when that phase ends, and asks you to commit before it starts the next phase.
 - `/sweep` does not commit or create branches; it records each group of deletions and a suggested commit message in `.solo/`.
 - Format-on-edit keeps only results that land near your change. If the formatter would change lines nobody touched, the file goes back to its pre-format content, so a one-line change never becomes a whole-file diff.
@@ -280,13 +281,14 @@ Remember in a shared repo:
 |---|---|---|
 | You added ESLint, a Prettier config or a test framework | `node install.mjs "D:\work\team-app" --reconfigure` (re-detects `stacks` and keeps other settings such as tokenGuard and ship; the old file is backed up as `.solo/config.backup.json`) | kit folder |
 | Other people start committing to the repo | `node install.mjs "D:\work\team-app" --shared --reconfigure` | kit folder |
-| The kit was updated | `node install.mjs --user-only --force`, then for each project `node install.mjs "D:\work\team-app" --force` (`CLAUDE.local.md`, `config.json`, rules, `product.md` and `architecture.md` are never overwritten; `settings.local.json` is merged: older kit hooks are replaced and your own hooks are kept; the `opusplan` setting that older versions wrote is removed, and Claude Code's default model is used instead. An older `CLAUDE.local.md` only gets two import lines, and the new Workflow is saved as `.solo/CLAUDE.local.suggested.md`: ask Claude to "merge the Map, Workflow and Compact instructions sections of the suggested file into CLAUDE.local.md and keep the lines I added") | kit folder |
+| The kit was updated | `node install.mjs --user-only --force`, then for each project `node install.mjs "D:\work\team-app" --force` (`CLAUDE.local.md`, `config.json`, rules, `product.md` and `architecture.md` are never overwritten; `settings.local.json` is merged: older kit hooks are replaced and your own hooks are kept, and each Bash permission rule of the kit is also written for Claude Code's PowerShell tool, which Bash rules do not cover; the `opusplan` setting that older versions wrote is removed, and Claude Code's default model is used instead. An older `CLAUDE.local.md` only gets two import lines, and the new Workflow is saved as `.solo/CLAUDE.local.suggested.md`: ask Claude to "merge the Map, Workflow and Compact instructions sections of the suggested file into CLAUDE.local.md and keep the lines I added") | kit folder |
+| An install from before `/ship` became `/wrap` (2026-12) | The same two commands. With `--force`, the installer removes the kit's old `~/.claude/skills/ship` (a `ship` skill of your own is left alone), and in each project it changes the lines the kit wrote in `CLAUDE.local.md` and the requirements index to `/wrap`; lines you reworded that still say `/ship` are counted in its notes for you to change. From Claude Code 2.1.333 on, typing `/ship` runs Claude Code's own command, which commits, pushes and opens a pull request; a `progress.md` or task card written before the upgrade may still say `/ship`. To hide that command in a project, its documentation gives `"skillOverrides": { "ship-local": "off", "steward": "off" }` (not checked here) | kit folder |
 | Run the fast checks by hand | `node .solo/engine/check.mjs --stage stop --changed` | project folder |
 | Check by hand whether tests got weaker | `node .solo/engine/test-guard.mjs --base auto` | project folder |
 | List the patches a branch adds (suppressions, empty catches, workaround comments, broken architecture rules) | `node .solo/engine/patch-guard.mjs --base auto` | project folder |
 | Check that a structural phase changed no assertion | `node .solo/engine/test-guard.mjs --structural` | project folder |
 | See trends per mistake category, and mistakes that repeat | `node .solo/engine/ledger.mjs list --since 30d` | project folder |
-| One Stop hook step is slow on every turn (the PASS message shows the seconds, for example over 20 seconds every turn) | In `.solo/config.json`, move that step from `stop` to `full`, so it runs only during `/check` and `/ship` | project folder |
+| One Stop hook step is slow on every turn (the PASS message shows the seconds, for example over 20 seconds every turn) | In `.solo/config.json`, move that step from `stop` to `full`, so it runs only during `/check` and `/wrap` | project folder |
 | Audit the whole project for hard-coded design values | `node .solo/engine/token-guard.mjs <files>` | project folder |
 | Output shows `ENV:` or `Cannot find module '...node_modules...'` | `npm ci` (`dotnet restore` for .NET); the dependencies are broken, not the code | project folder |
 | Output shows `CHANGED FILES:` (a check modified files) | `git restore <those files>`, then fix that command in `.solo/config.json` | project folder |
@@ -318,7 +320,7 @@ Notes:
 | `stacks[]` | One entry per project area: `name`, `root` (relative to the repo root), `files` (globs, relative to root) |
 | `stacks[].format` | The formatter command run on the edited file after each edit; `{file}` is replaced with the file path; `null` turns it off |
 | `stacks[].stop[]` | Fast checks the Stop hook runs: `{ name, run, only?, timeoutSec?, baseline?, related?, relativeTo?, after?, each? }`; `{files}` is replaced with the files changed in that turn, and `{files:--include}` puts the flag before each one. `related` swaps the files for their tests: `spec` (the spec next to each file) or `dotnet` (the test projects that reach a changed project); `relativeTo` passes paths from a subfolder (an Angular project's sourceRoot); `after` skips the step when the named step failed; `each` runs the command once per file (`{file}`) |
-| `stacks[].full[]` | The full checks that `/check` and `/ship` run |
+| `stacks[].full[]` | The full checks that `/check` and `/wrap` run |
 | `limits` | `outputLines` (max error lines handed to Claude, default 30), `stopRetries` (max rounds the Stop hook blocks, default 3), and the timeouts |
 | `review` | `minLines` (review required at this many changed lines or more, default 300), `splitLines` (at this many or more, splitting the PR is suggested, default 400), `alwaysPaths` (paths that always require review), `ignore` (files not counted, such as lockfiles) |
 | `disabledSteps` | Check steps turned off for now, for example `["angular/test"]`; `--reconfigure` does not clear it |
@@ -329,6 +331,8 @@ Notes:
 | `ship` | `mode`: `manual` (prepare only, no git; the default in shared repos), `commit` (commit locally only), `pr`, `direct`; `base` (the comparison base; empty means auto-detect) |
 | `proto` | `dir`: the folder where `/proto` puts prototypes (relative to the repo root; excluded from git at install time) |
 | `ignore` | Paths that are neither tracked nor checked |
+
+Edit this file yourself between turns. A change made while Claude works, to this file, to `.solo/baseline/`, to `.solo/checks/` or to the engine, is reported by the check guard (§6).
 
 For a project type that is not detected, add a stack by hand, for example:
 
