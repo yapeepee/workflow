@@ -32,6 +32,7 @@
 // Shared repo (auto: more than one author in recent history): /wrap and /sweep never touch git, the
 // formatter never reformats lines nobody changed, and nothing kit-specific is written into the code.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -84,6 +85,31 @@ function writeKit(file, content) {
   const cur = FORCE ? null : readText(file);
   if (cur !== null && cur !== content.toString()) staleKitFiles.push(shown(file));
   return write(file, content);
+}
+
+// One id for this copy of the kit: a hash of everything it installs. Skills and agents go to ~/.claude once per computer
+// and the engine goes into each repo, and each is updated by its own run of this installer, so the two can end up
+// months apart: a new skill then calls an engine command that the repo's engine does not have. Each layer records the id
+// it was installed from, and the SessionStart hook says so when they differ.
+const KIT_ID = (() => {
+  const hash = createHash('sha1');
+  const add = (file) => hash.update(`${posix(path.relative(KIT, file))}\0`).update(fs.readFileSync(file)).update('\0');
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (e.isDirectory()) walk(path.join(dir, e.name));
+      else add(path.join(dir, e.name));
+    }
+  };
+  for (const part of ['agents', 'engine', 'skills', 'templates']) walk(path.join(KIT, part));
+  add(path.join(KIT, 'settings.json'));
+  return hash.digest('hex').slice(0, 12);
+})();
+// Written only when every kit file of that layer is this kit's: a run without --force that kept older files changes nothing.
+function stampKit(file) {
+  if (readJson(file)?.kit === KIT_ID) return; // already says so: keep the day it was installed
+  const d = new Date();
+  const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  write(file, `${JSON.stringify({ kit: KIT_ID, installed: day })}\n`, { overwrite: true });
 }
 
 function copyDir(src, dst) {
@@ -497,6 +523,7 @@ function renameCommandsIn(file, template) {
 // Skills and agents are personal tools, like editor settings: they live in ~/.claude and never in a repo.
 function installSkillsAndAgents() {
   retireRenamedSkills();
+  const staleBefore = staleKitFiles.length;
   for (const name of fs.readdirSync(path.join(KIT, 'skills'))) {
     const dst = path.join(HOME_CLAUDE, 'skills', name, 'SKILL.md');
     const cur = readText(dst);
@@ -515,6 +542,7 @@ function installSkillsAndAgents() {
     }
     writeKit(dst, fs.readFileSync(path.join(KIT, 'agents', f)));
   }
+  if (staleKitFiles.length === staleBefore) stampKit(path.join(HOME_CLAUDE, 'solo-kit.json'));
 }
 
 function installPersonalFiles() {
@@ -638,7 +666,9 @@ installSkillsAndAgents();
 if (flags.has('--user')) installPersonalFiles();
 
 // 2) engine
+const staleBeforeEngine = staleKitFiles.length;
 copyDir(path.join(KIT, 'engine'), path.join(TARGET, '.solo', 'engine'));
+if (staleKitFiles.length === staleBeforeEngine) stampKit(path.join(TARGET, '.solo', 'engine', 'kit.json'));
 
 // 3) config
 const config = {

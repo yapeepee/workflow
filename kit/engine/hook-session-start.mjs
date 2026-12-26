@@ -5,6 +5,8 @@
 // file with the same name, `git pull` silently replaces your copy. Keep a backup and warn when it happens.
 import path from 'node:path';
 import fs from 'node:fs';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { activeTask, git, posix, readHead, readStdinJson, repoRoot, toRel } from './lib.mjs';
 
 const input = readStdinJson();
@@ -38,6 +40,25 @@ const fromRoot = process.env.CLAUDE_PROJECT_DIR ? toRel(root, path.resolve(proce
 if (fromRoot && fs.existsSync(path.join(root, '.solo', 'engine'))) {
   warnings.push(
     `[solo] This session started in ${fromRoot}/, but the kit lives at the repo root ${posix(root)}. Run kit commands from there, e.g. cd "${posix(root)}" && node .solo/engine/check.mjs --stage full. Opening VS Code at the repo root avoids this.`,
+  );
+}
+
+// Skills live in ~/.claude and this engine in the repo, and each is updated by its own run of the installer. The installer
+// records the kit version in both places; when they differ, a skill may call an engine command this engine does not have.
+const kitStamp = (file) => {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return null; // an install from before the stamps: nothing to compare
+  }
+};
+const engineDir = path.dirname(fileURLToPath(import.meta.url));
+const skillsKit = kitStamp(path.join(os.homedir(), '.claude', 'solo-kit.json'));
+const engineKit = kitStamp(path.join(engineDir, 'kit.json'));
+if (skillsKit?.kit && engineKit?.kit && skillsKit.kit !== engineKit.kit) {
+  const installedIn = posix(path.resolve(engineDir, '..', '..')); // the folder the kit was installed into, which may sit below the git root
+  warnings.push(
+    `[solo] The kit's skills in ~/.claude (installed ${skillsKit.installed}) and this repo's engine (installed ${engineKit.installed}) come from different versions of the kit, so a skill may call something this engine does not have. Tell me about this at the start of your reply. The fix, from the kit folder: node install.mjs "${installedIn}" --force (it updates both).`,
   );
 }
 

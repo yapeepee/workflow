@@ -958,6 +958,36 @@ try {
   const yours = spawnSync(process.execPath, [INSTALL, mine, '--force'], { encoding: 'utf8', env });
   check('a /ship skill of your own is not the kit\'s to remove', yours.status === 0 && fs.readFileSync(oldShip, 'utf8').includes('my own way to ship'), yours.stdout.slice(0, 600));
   fs.rmSync(path.dirname(oldShip), { recursive: true });
+
+  // ---------- kit version: the skills in ~/.claude and the engine in a repo are updated by separate runs ----------
+  const stampOf = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const skillsStamp = path.join(fakeHome, '.claude', 'solo-kit.json');
+  const engineStamp = path.join(mine, '.solo', 'engine', 'kit.json');
+  const sessionStart = () =>
+    spawnSync(process.execPath, [path.join(mine, '.solo', 'engine', 'hook-session-start.mjs')], { cwd: mine, input: JSON.stringify({ session_id: 'kit', cwd: mine, source: 'startup' }), encoding: 'utf8', env }).stdout;
+  const kitNow = stampOf(engineStamp).kit;
+  check(
+    'the installer records the kit version next to the skills and next to the engine, and a session start says nothing while they match',
+    /^[0-9a-f]{12}$/.test(kitNow) && stampOf(skillsStamp).kit === kitNow && /^\d{4}-\d{2}-\d{2}$/.test(stampOf(engineStamp).installed) && !/different versions of the kit/.test(sessionStart()),
+    JSON.stringify([stampOf(skillsStamp), stampOf(engineStamp)]) + sessionStart(),
+  );
+  // last month's engine: one of its files is older than the kit's, and it carries the mark of the version it came from
+  fs.appendFileSync(path.join(mine, '.solo', 'engine', 'ledger.mjs'), '\n// an older version\n');
+  fs.writeFileSync(engineStamp, JSON.stringify({ kit: 'aaaaaaaaaaaa', installed: '2026-11-03' }));
+  const drift = sessionStart();
+  check(
+    'a session start says when the skills and the engine come from different kit versions, with both dates and the command that fixes it',
+    /different versions of the kit/.test(drift) && drift.includes('engine (installed 2026-11-03)') && /node install\.mjs "[^"]*my clone" --force/.test(drift),
+    drift,
+  );
+  const lazy = spawnSync(process.execPath, [INSTALL, mine], { encoding: 'utf8', env });
+  const stillOld = lazy.status === 0 && stampOf(engineStamp).kit === 'aaaaaaaaaaaa' && /different versions of the kit/.test(sessionStart());
+  const fixed = spawnSync(process.execPath, [INSTALL, mine, '--force'], { encoding: 'utf8', env });
+  check(
+    'a run without --force that keeps older engine files leaves the engine marked as the version it is; --force updates both, and the session start is quiet again',
+    stillOld && fixed.status === 0 && stampOf(engineStamp).kit === kitNow && !/different versions of the kit/.test(sessionStart()),
+    lazy.stdout.slice(-300) + JSON.stringify(stampOf(engineStamp)),
+  );
   fs.writeFileSync(localFile, mineLocal); // back to the fresh install for the tests below
   fs.mkdirSync(path.join(mine, mineCfg.proto.dir, 'idea', 'v1'), { recursive: true });
   fs.writeFileSync(path.join(mine, mineCfg.proto.dir, 'idea', 'v1', 'a.ts'), 'export const p = 1;\n');
@@ -1031,7 +1061,7 @@ try {
   // git treats excluded files as expendable: if a teammate ever commits a file with the same name,
   // `git pull` silently replaces my copy. SessionStart keeps a backup and warns.
   const startHook = (cwd) =>
-    spawnSync(process.execPath, [path.join(cwd, '.solo', 'engine', 'hook-session-start.mjs')], { cwd, input: JSON.stringify({ session_id: 'bk', cwd, source: 'startup' }), encoding: 'utf8' });
+    spawnSync(process.execPath, [path.join(cwd, '.solo', 'engine', 'hook-session-start.mjs')], { cwd, input: JSON.stringify({ session_id: 'bk', cwd, source: 'startup' }), encoding: 'utf8', env }); // env: the hook reads ~/.claude
   fs.appendFileSync(path.join(mine, 'CLAUDE.local.md'), '- my own lesson\n');
   const quiet = startHook(mine);
   const myRules = fs.readFileSync(path.join(mine, 'CLAUDE.local.md'), 'utf8');
