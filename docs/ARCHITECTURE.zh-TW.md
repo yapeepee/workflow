@@ -26,7 +26,7 @@
 
 - **Anthropic**：Boris 大約 80% 的 session 從 plan mode 開始。計畫對了，Claude 通常可以一次做完。
 - **為什麼有效**：方向錯誤是最貴的錯誤。在計畫階段修正只要改幾行字；實作完才修正，就得重寫、重測、重新 review。
-- **這裡的做法**：`/spec` 先產生任務卡。M 以上的任務進 plan mode，計畫寫成幾個短的 phase。你核准之後，Claude 才開始改程式，而且用 `/phase` 一次只做一個 phase：這個 phase 的測試、檢查、review 和 commit 都完成，才開始下一個。
+- **這裡的做法**：`/spec` 先產生任務卡。M 以上的任務在寫程式前先有計畫，寫成幾個短的 phase。你核准之後，Claude 才開始改程式，而且用 `/phase` 一次只做一個 phase：這個 phase 的測試、檢查、review 和 commit 都完成，才開始下一個。
 
 ### 1.3 小而持續更新的記憶
 
@@ -86,8 +86,8 @@
                                  │
    ┌─────────────────┬───────────┴──────────┬───────────────────────┐
    規劃層              執行層                   偵察層                   機械層（0 token）
-   Opus               預設模型（Max：Opus）     Sonnet                  hooks + 腳本
-   plan mode          主 session 逐 phase 實作  scout 子代理             Stop 驗證、格式化
+   你的模型           你的模型                  Sonnet                  hooks + 腳本
+   任務卡與計畫       主 session 逐 phase 實作  scout 子代理             Stop 驗證、格式化
    /spec  /refresh    test-author、security-   只回報位置和搜尋，        token-guard、ledger
                       reviewer（沿用主模型）     不下結論                 statusline（額度）
                       prototyper（Sonnet）
@@ -117,9 +117,9 @@
 
 | 步驟 | 執行者與模型 | 你要做的事 | 成本控制 |
 |---|---|---|---|
-| 0. `/product`、`/architecture`（偶爾） | Opus，effort max，主 session 自己讀程式 | 回答產品訪談；核准產品規則、架構規則和標準做法 | 一個專案做一次，之後小幅更新；`/architecture` 用掉很多 context，做完先 `/clear` |
-| 1. `/spec`（在新 session 執行） | Opus，effort max | 回答產品問題（S/M 最多 3 題；L 或模糊的需求會逐題訪談）；M/L 核准任務卡；需要新架構做法時核准 | context 很小，這時切換模型幾乎沒有代價；主 session 自己讀相關程式，scout 只做窮舉搜尋 |
-| 2. plan mode（M 以上） | Opus；規劃 session 一開始打 `/effort max` | 讀 phase 計畫（約 150 行以內，每個 phase 註明照哪個標準做法），核准或修正 | 需要全局的旁支工作用 fork，沿用 prompt cache |
+| 0. `/product`、`/architecture`（偶爾） | 主 session，用你的模型和 effort，自己讀程式 | 回答產品訪談；核准產品規則、架構規則和標準做法 | 一個專案做一次，之後小幅更新；`/architecture` 用掉很多 context，做完先 `/clear` |
+| 1. `/spec`（在新 session 執行） | 主 session，用你的模型和 effort | 回答產品問題（S/M 最多 3 題；L 或模糊的需求會逐題訪談）；M/L 核准任務卡；需要新架構做法時核准 | 主 session 自己讀相關程式，scout 只做窮舉搜尋 |
+| 2. 計畫（M 以上） | 主 session，在 `/clear` 之後；想要更深入的計畫，就自己把這個 session 的 effort 調高 | 讀 phase 計畫（約 150 行以內，每個 phase 註明照哪個標準做法），核准或修正 | 需要全局的旁支工作用 fork，沿用 prompt cache |
 | 3. `/phase`（每個 phase 一次） | test-author 先寫這個 phase 的測試，主 session 照參考檔案實作（都用預設模型） | 看測試名稱和斷言：這是槓桿最高的 review；共用 repo 由你自己 commit | Stop hook 自動驗證；commit 前對照參考檔案；review gate 只量這個 phase 的 diff |
 | 4. `/wrap`（最後一個 phase 之後） | 主 session 加 runner；`/secure` 由 security-reviewer 在全新的 context 審整個分支 | 看安全審查報告、`ship.md` 和高風險路徑的 diff | code review 已經在各個 phase 做過；安全審查每個任務一次 |
 | 5. `/learn` | 預設模型 | 核准記憶和規則的變更 | 每次最多 5 條 |
@@ -130,7 +130,7 @@ context 用量超過 50–60%，或你要離開超過一小時，先 `/handoff` 
 
 1. 在終端機執行 `claude -w order-filter`。Claude Code 會建立一個獨立的 worktree 和分支。
 2. `/spec 訂單列表加上日期區間篩選`。Claude 只問一個產品問題：「區間留白時要顯示全部，還是最近 30 天？」你回答後，它寫出有四條驗收條件的任務卡。
-3. 按 Shift+Tab 進 plan mode。Opus 提出三個 phase：API 加上 from、to 參數和 EF Core 查詢；Angular 的日期元件和 signal 狀態；串接和端到端驗證。你核准後，計畫存成 `plan.md`。
+3. `/clear`，再請 Claude 出計畫。Claude 提出三個 phase：API 加上 from、to 參數和 EF Core 查詢；Angular 的日期元件和 signal 狀態；串接和端到端驗證。你核准後，計畫存成 `plan.md`。
 4. `/phase`（第 1 個）。test-author 只寫 phase 1 的 .NET 端點測試，目前全部失敗；你花兩分鐘看測試名稱。實作時，每一輪結束前 Stop hook 對改過的 `.cs` 跑 `dotnet build`，失敗就讓 Claude 自己修。review gate 量到這個 phase 改了 120 行、沒有碰到高風險路徑，所以跳過 code review。這是團隊 repo，所以 Claude 把這個 phase 的 commit 寫進 `ship.md`，由你自己 commit。
 5. `/phase`（第 2、3 個）。同樣的迴圈；Angular 的檔案由 Stop hook 跑 eslint 和 `ngc --noEmit`（連 template 一起做型別檢查）。
 6. `/wrap`。`ng test`、`ng build`、`dotnet test` 全部通過。`/secure` 由 security-reviewer 審整個分支：它追蹤新的端點（誰能呼叫、查詢是不是只回傳呼叫者有權看的訂單），列出驗證過的規則，沒有發現。`snap.mjs` 截下桌面版和手機版的畫面；PR 說明和量測紀錄寫進 `ship.md`，由你自己 push、開 PR。在個人 repo 可以用 `/wrap pr`，Claude 會在 commit 和 push 前各問你一次。
@@ -215,9 +215,9 @@ context 用量超過 50–60%，或你要離開超過一小時，先 `/handoff` 
 
 ### 6.1 事實（依 2026-09 的官方文件；模型與價格在 2026-09-29 重新查證）
 
-- Claude Code 對 Pro、Max、Team 的預設模型是 Opus 5.5，effort 預設 medium。套件不再指定 session 的模型，所以就用這個預設；只有 `/spec`、`/product`、`/architecture` 和 `/refresh` 固定用 Opus。
-- skill 的 `effort` 在它執行時會覆蓋 session 的等級（2026-10-02 重新查證），所以 session 開到 max，跑到設了 high 的 skill 時仍然是 high。`max` 不能存成永久預設：`effortLevel` 和 `modelSettings` 最高只接受 `xhigh`，所以 max 只能來自 `/effort max`（一個 session）、`CLAUDE_CODE_EFFORT_LEVEL` 環境變數，或 skill 自己的 `effort`。官方文件提醒，max 可能報酬遞減，也容易想太多。
-- `opusplan`：plan mode 用 Opus，其他時候用 Sonnet（2026-09-28 起是 Sonnet 5.5）。額度吃緊時可以用 `/model opusplan`。
+- Claude Code 對 Pro、Max、Team 的預設模型是 Opus 5.6（2026-12），effort 預設 medium。套件不設定模型，也不設定 effort，session 和任何 skill 都一樣，所以在你用 `/model` 和 `/effort` 改掉之前，用的就是這些預設。
+- skill 的 `model` 和 `effort` 只在 skill 開始的那個回合有效。2026-12-26 實測（Claude Code 2.1.358）：skill 設 `model: haiku`、`effort: low` 時，那個回合是 Haiku、low；用純文字回答之後的下一個回合，回到 session 的模型和等級。在那之前，套件的 skill 兩者都設了（四個分析類 skill 用 Opus，十五個 skill 設了 effort），當時的理解是 skill 的設定在它執行期間都有效。實際上 `/spec` 用 Opus、max 問完問題，任務卡卻是用 session 的設定寫的；而在 skill 的第一個回合，它的等級又會蓋掉你選的等級，往上往下都會。所以現在 skill 兩者都不設，等級由你決定。依官方文件，在 `/effort` 後面打的等級會存成該模型的預設，`effortLevel` 和 `modelSettings` 最高只接受 `xhigh`，`max` 只在單一 session 有效，或來自 `CLAUDE_CODE_EFFORT_LEVEL` 環境變數；文件也提醒，max 可能報酬遞減，也容易想太多。同一天另外量到三件事：skill 改變 effort 不會讓下一個請求錯過 prompt cache（Haiku 5.5）；換模型之後的那個回合，把大部分的對話重新寫進 cache；使用者設定最上層的 `effortLevel: xhigh` 沒有套用到 Fable 5.2（headless session 跑在 medium），所以要看 `/effort status`，不要看設定檔。
+- `opusplan`：plan mode 用 Opus，其他時候用 Sonnet（2026-09-28 起是 Sonnet 5.5）。額度吃緊時可以用 `/model opusplan`。skill 不在 plan mode 裡執行，而套件的 skill 不再設定模型，所以在 `opusplan` 下，`/spec` 和 `/architecture` 會跑在 Sonnet 上。
 - API 價格（每百萬 token，輸入／輸出）：Fable 5.1 $10/$50、Opus 5.5 $4/$20、Sonnet 5.5 $2/$10、Haiku 4.5 $1/$5（context 200K，仍是最新的 Haiku）。訂閱方案的額度怎麼換算，官方沒有公布，API 價格只能當方向參考。
 - 官方建議多數工作先用 Opus 5.5；需要高強度推理、長時間的 agentic 工作，或 Opus 提高 effort 仍然不夠時，才用 Fable 5.1。
 - 內建的 Explore 子代理已經改成沿用主 session 的模型（上限 Opus），不再固定用 Haiku。
@@ -228,7 +228,7 @@ context 用量超過 50–60%，或你要離開超過一小時，先 `/handoff` 
 
 ### 6.2 每日紀律
 
-1. **模型**：用 Claude Code 的預設（Max 上是 Opus 5.5，effort medium）；需要深度的 skill 自己設 effort：`/spec`、`/product`、`/architecture` 是 max，因為藍圖錯了是最貴的錯誤，而它們一個任務或一個專案才跑一次；`/bugfix`、`/secure` 是 high。plan mode 不是 skill，所以 M 任務的規劃 session 一開始先打 `/effort max`，之後 `/phase`（medium）會把實作降回來。max 是否真的比 high 寫出更好的計畫，還沒有量過；看 `/retro` 的計畫重做次數。額度吃緊時用 `/model opusplan`。同一個問題卡住兩次，先提高 effort（xhigh），還不夠才換更強的模型。
+1. **模型和 effort**：由你決定，套件兩者都不改（§6.1）。藍圖錯了是最貴的錯誤，所以值得調高等級的，是寫任務卡、計畫或架構規則的那些 session，而它們一個任務或一個專案才跑一次。等級調高是否真的寫出更好的計畫，還沒有量過；看 `/retro` 的計畫重做次數。額度吃緊時用 `/model opusplan`。同一個問題卡住兩次，先提高 effort（xhigh），還不夠才換更強的模型。
 2. **Context**：用量到 50% 到 60% 時，先 `/handoff` 再 `/clear`。離開超過一小時，回來先 `/clear`。和任務無關的小問題用 `/btw` 問，不讓它進入對話歷史。
 3. **並行**：同時最多 2 個實作 session，各自在自己的 worktree；另外可以有 1 個輕量 session 做 spec 或 review。
 4. **視窗節奏**：需要 Opus 的規劃放在 5 小時視窗的前段。5 小時視窗超過 80% 時，改做 review、手寫程式或學習模式。每週視窗在週中就超過 70% 時，改成單線作業，也不做 `/proto`。
@@ -363,14 +363,15 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 - **phase 迴圈和 `/secure` 還沒在真實任務上量過。** 它們是從一個真實專案的紀錄推出來的（見 §17），效果要看 `/wrap` 的量測紀錄和 `/retro`。
 - **patch guard 是 regex。** 它只抓得到一行就看得出來的補丁：套件自己的清單（suppression、空的 catch、workaround 註解），以及專案架構規則宣告的 pattern。沒有規則描述的 special case、flag 參數、幾乎照抄的函式沒有這種標記，只能靠 fit check（§19）和 review。
 - **小 phase 不會經過 code review。** 改動低於 `review.minLines`、也沒碰到高風險路徑的 phase，不經 code review 就直接 commit；`/wrap` 只審還沒 commit 的改動，所以一個由很多小 phase 組成的任務，可能完全沒經過新 context 的 review；`/phase` 和 `/wrap` 的架構比對，是寫程式的同一個 session 在審自己。regex 抓不到的語意補丁，正是要靠這種 review 才抓得到。把門檻改成「上次 review 之後累計的行數」、而不是每個 phase 各算，可以補上這個缺口；目前還沒做。
-- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過，2026-10-23 加入相關測試後的 102 項在 macOS（Node 26）上通過，2026-10-27 加入 Angular 逐專案 typecheck 後的 103 項，以及同一天加入需求這一層（§20）後的 115 項也通過，2026-11-03 加入紀錄這一層（§21）後的 132 項也通過，2026-11-09 加入 Nx workspace 後的 134 項也通過（Node 24），2026-12-26 加入 `/ship` 改名、PowerShell 規則、check guard 和套件版本紀錄後的 152 項在 Windows 11 原生環境通過（Node 22）；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。2026-11-09 也在一個真實的 Nx workspace（Angular 21）上跑過安裝程式和檢查，但不是一整個任務。macOS 只跑過 selftest，以及 Stop 階段相關測試的人工檢查。
+- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過，2026-10-23 加入相關測試後的 102 項在 macOS（Node 26）上通過，2026-10-27 加入 Angular 逐專案 typecheck 後的 103 項，以及同一天加入需求這一層（§20）後的 115 項也通過，2026-11-03 加入紀錄這一層（§21）後的 132 項也通過，2026-11-09 加入 Nx workspace 後的 134 項也通過（Node 24），2026-12-26 加入 `/ship` 改名、PowerShell 規則、check guard、套件版本紀錄，以及 skill 不再設定 model／effort 後的 153 項在 Windows 11 原生環境通過（Node 22）；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。2026-11-09 也在一個真實的 Nx workspace（Angular 21）上跑過安裝程式和檢查，但不是一整個任務。macOS 只跑過 selftest，以及 Stop 階段相關測試的人工檢查。
 - **能省多少額度，目前沒有量化數據。** 請用 `/usage` 的 attribution 和 statusline 自己量。
+- **分析要用哪個等級，由你決定。** 套件的 skill 不設定 model 或 effort（§6.1），所以留在 Claude Code 預設值的 session，`/spec`、`/architecture` 和安全審查都跑在 effort medium；在 `opusplan` 下則跑在 Sonnet 上。寫任務卡、計畫或架構規則的 session 把等級調高，是習慣，不是機制。
 - **Claude Code 變化很快。** 套件用到的功能多在 v2.1.2xx 之後才有，安裝前先 `claude update`。它也會佔用名稱：2.1.333 加入了自己的 `/ship`（commit、push、開 pull request），在這個指令可用的地方不再載入同名的個人 skill。changelog 沒有這一條，規則寫在文件的 skills 頁面。套件的 `/ship` 因此改名為 `/wrap`（2026-12），kit 的 skill 用到 Claude Code 保留的名稱時，selftest 現在會失敗。
 - **Anthropic 公布的數字**（80% 的合併程式碼、每人 8 倍的合併量、200% 的產出成長）多數是自我報告，而且以行數計算。這個架構不追求這些數字，也不用程式碼行數當指標。
 
 ## 14. 四週導入順序
 
-1. **第一週，只用核心**：安裝套件，只開一個 session，使用 `/spec`、plan mode、`/phase`、Stop hook、`/check`、`/handoff` 和 `/learn`，觀察 statusline 上的額度變化。
+1. **第一週，只用核心**：安裝套件，只開一個 session，使用 `/spec`、計畫、`/phase`、Stop hook、`/check`、`/handoff` 和 `/learn`，觀察 statusline 上的額度變化。
 2. **第二週，加入出貨流程**：開始用 `/wrap`（第一次 `/secure` 會和你一起建立威脅模型），用 worktree 同時跑兩個任務，執行一次 `/fewer-permission-prompts`。
 3. **第三週，加入進階工具**：開始用 `/proto` 和 `/bugfix`；UI 專案開啟 token-guard，並設定 snap 截圖。
 4. **第四週，開始維護迴圈**：第一次 `/retro`、`/sweep` 和 `/refresh`，刪掉沒用到的東西，把已經證明有用的 skill 搬到個人層。
@@ -407,7 +408,7 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 
 1. **test guard**（`kit/engine/test-guard.mjs`）。Kent Beck 列出三個該叫停 agent 的訊號，其中一個是作弊：停用或刪掉測試讓它通過。原本套件只在 Stop hook 的訊息裡用文字要求不要這樣做，現在改成機械比對：把改過的測試檔和 HEAD 比較，測試數量變少（包括被註解掉）、新增 skip / only / focus 標記、斷言變少，或整個測試檔被刪除，都算「變弱」。支援 Jasmine、Jest、Vitest、xUnit、NUnit、MSTest 和 pytest 的寫法；用 `mv` 搬移的檔案不算刪除。Stop hook 對同一組發現只擋一次，要求 Claude 復原或用一句話說明理由；之後放行，但 PASS 訊息會一直列出這些檔案，讓你在 commit 前看到。`/wrap` 用 `--base auto` 對整個分支再跑一次，結果寫進 `ship.md`。這是純文字比對，不花 token，也不需要跑測試。
 2. **code intelligence plugins**。官方 marketplace 的 `typescript-lsp` 和 `csharp-lsp` 讓 Claude 每次編輯後就看到 language server 的型別錯誤，不必等 Stop hook。它們裝在個人層，所以安裝程式只檢查是否已安裝，缺的列在 Notes。TypeScript 的 language server 不檢查 Angular 範本，所以 Stop hook 的 `ngc` 仍然保留；Angular 規則檔另外提醒 Claude 在 VS Code 用 `getDiagnostics` 讀 Problems 面板。
-3. **`/spec` 的訪談模式和自足的 spec**。依 Anthropic 的建議，L 任務或模糊的需求改用 AskUserQuestion 逐題訪談。spec 範本新增「涉及的檔案與介面」、「預估改動檔案數」和「端到端驗證」，目標是讓一個沒看過對話的新 session 也能照著實作。M 任務寫完 spec 後先 `/clear` 再進 plan mode，計畫寫成幾個階段，每個階段列出會改的檔案和驗證指令。這是 HumanLayer 的做法：review 槓桿最高的地方是計畫，不是程式碼。
+3. **`/spec` 的訪談模式和自足的 spec**。依 Anthropic 的建議，L 任務或模糊的需求改用 AskUserQuestion 逐題訪談。spec 範本新增「涉及的檔案與介面」、「預估改動檔案數」和「端到端驗證」，目標是讓一個沒看過對話的新 session 也能照著實作。M 任務寫完 spec 後先 `/clear`，再請 Claude 出計畫，計畫寫成幾個階段，每個階段列出會改的檔案和驗證指令。這是 HumanLayer 的做法：review 槓桿最高的地方是計畫，不是程式碼。
 4. **`.solo/inbox.md`**。Steve Yegge 的 Beads 規則是：超過約兩分鐘的工作就記下來，不要當場做。套件原本只要求「記下來、不要順手修」，沒規定記在哪裡；現在 Claude 把順手發現的問題寫進這個私人檔案，`/spec`（不帶參數時）、`/sweep`、`/retro` 和 `/handoff` 都會讀它。完整的 Beads 會在 repo 裡建立資料夾，對一個人的規模來說太重。
 5. **結構與行為分開，改動太大就拆**。Kent Beck 的 Tidy First 規則是結構改動（重新命名、搬移、抽出）和行為改動分開提交，而且結構先做；DORA 2025 把「小批次」和「良好的版本控制習慣」列為讓 AI 發揮效果的七項能力之二。所以 `ship.md` 的 commit 計畫分成結構和行為兩組；改動達到 `review.splitLines`（預設 400 行）時，review gate 會印出 `SPLIT SUGGESTED`，`/wrap` 先提出拆分方式再繼續。
 

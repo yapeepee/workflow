@@ -6,7 +6,7 @@ How to install it, use it day to day, configure it and troubleshoot it. The desi
 
 ## 0. Before you start
 
-- **Requirements**: Node.js 18 or later, git, and the latest Claude Code (run `claude update` for the terminal version; update the VS Code extension from its extensions page). The kit relies on recent features: the exec form for hooks, the `effort` and `context: fork` skill fields, and worktrees.
+- **Requirements**: Node.js 18 or later, git, and the latest Claude Code (run `claude update` for the terminal version; update the VS Code extension from its extensions page). The kit relies on recent features: the exec form for hooks, the `context: fork` skill field, and worktrees.
 - **Platforms**: Windows (native or WSL) and Linux. Every script is Node, so bash, jq and Python are not needed. macOS has not been tested.
 - **Where the kit goes**: any folder outside a repo, for example `D:\tools\solo-ai-team`. Inside a project repo, it would show up in `git status`. No path is hard-coded; once installed, Claude Code never reads the kit folder again, so you only need it to reinstall or update.
 - **Two kinds of commands**: installer commands (`node install.mjs`, `node selftest.mjs`) run in the kit folder; check commands (`node .solo/engine/…`) run in the project folder. Below, `D:\work\team-app` stands for your project root (the folder that contains `.git`). In WSL the commands are the same, with Linux paths such as `~/work/team-app`.
@@ -17,7 +17,7 @@ How to install it, use it day to day, configure it and troubleshoot it. The desi
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # should print 152/152 passed
+node selftest.mjs              # should print 153/153 passed
 node install.mjs --user-only   # skills, subagents, status line, personal CLAUDE.md → ~/.claude
 ```
 
@@ -91,7 +91,7 @@ git init
 | 2. Full check (project folder) | `node .solo/engine/check.mjs --stage full`; a new project should pass everything, with no baseline needed |
 | 3. Product rules and first decisions | Run `/product` to build `.solo/product.md` through an interview; write the framework version, state management approach and styling strategy in `.solo/decisions.md`. `/spec` reads both when planning |
 | 4. Turn on token-guard from day one | Add `"tokenGuard": { "enabled": true }` to `.solo/config.json` and define tokens in Tailwind v4's `@theme`; a new project has no old violations, so this is the cheapest moment |
-| 5. First task | Build a minimal end-to-end feature (for example one page plus one API) to confirm that `/spec` → plan mode → `/phase` → `/wrap` works in this project |
+| 5. First task | Build a minimal end-to-end feature (for example one page plus one API) to confirm that `/spec` → the plan → `/phase` → `/wrap` works in this project |
 | 6. Make the first feature the recipe | Run `/architecture`: it writes this feature up as the first rules and reference files, and later features follow them |
 
 If you installed the kit before creating the project, run `node install.mjs "<repo>" --reconfigure` once.
@@ -105,7 +105,7 @@ S (under an hour, one area)
   /spec → implement → /check → /wrap
 
 M (a few files or modules)
-  /spec → /clear → Shift+Tab into plan mode → you approve the phase plan
+  /spec → /clear → ask for the plan → you approve the phase plan
         → /phase (once per phase) → /wrap → /learn
 
 L (cross-cutting, or more than a day)
@@ -195,7 +195,7 @@ You do not have to spot these yourself: when a changed line adds a suppression, 
 | Adding or changing a requirement mid-build | Just tell Claude | Claude sorts it first (see §4): inside the phase, it just does it; an acceptance change updates the card's Change log and its tests first; a new feature goes to the inbox |
 | A change does not fit the structure (you want a special case, a flag parameter or an `as any`) | Just tell Claude | Claude runs the fit check first (see §4): it shows its searches, then follows the owner, proposes a structural phase first, or keeps a patch with a line under Known deviations |
 | Not sure what to do next | `/spec` (no request) | Picks three items from `.solo/inbox.md` and suggests them |
-| Planning an M task | `/clear`, then Shift+Tab | The new session loads the task card automatically; the plan is a few short phases, saved as `plan.md` once you approve it |
+| Planning an M task | `/clear`, then ask for the plan (for example "plan this task") | The new session loads the task card and the plan format automatically, and changes no file before you approve; the plan is a few short phases, saved as `plan.md` once you approve it. Review it the way your Claude Code offers: plan mode, a plan tab or panel, or the reply itself |
 | Doing the next phase of an M task | `/phase` | Tests for this phase only → implement by the recipe → check → compare with the reference file → code review when needed → commit → mark it done |
 | Writing the tests for one phase first, on their own | `/test-first [n]` | A separate subagent writes failing tests first (`/phase` already includes this step); you only review the test names |
 | A bug | `/bugfix <symptom>` | Reproduces it, finds the root cause, adds a regression test, and only then fixes it |
@@ -233,7 +233,7 @@ The main session reads the code, analyses and designs itself, because a subagent
 ## 7. Usage and interruptions
 
 - In the status line, `ctx` is the context this session has used, and `5h` and `7d` are usage; each turns yellow at 50% and red at 80%. When `ctx` reaches 60%, the status line prompts you to run `/handoff` and then `/clear`.
-- Model: the kit does not pin the session's model; it uses Claude Code's default (as of 2026-09, Opus 5.5 at medium effort on Max). When usage runs tight, use `/model opusplan` (Opus plans, Sonnet implements). `/spec`, `/product`, `/architecture` and `/refresh` set `model: opus`, so they run on Opus whichever model the session uses. The first three also run at effort max, whatever the session's level; for plan mode, type `/effort max` at the start of the planning session (it lasts for that session only), and `/phase` returns to medium by itself.
+- Model and effort: the kit sets neither, in the session or in any skill; Claude Code's defaults apply (as of 2026-12, Opus 5.6 at medium effort on Pro and Max) until you change them with `/model` and `/effort`. Per its documentation, a level typed after `/effort` is saved for that model, `max` lasts for one session, and `/effort status` shows the level in effect. A session that writes a task card, a plan or the architecture rules is where a higher level pays, because a wrong blueprint is the most expensive mistake. When usage runs tight, use `/model opusplan` (Opus plans, Sonnet implements); `/spec` and `/architecture` then run on Sonnet too, unless you switch the model for them.
 - On the Max 5x plan, run at most 2 implementation sessions at a time, each in its own worktree (`claude -w <name>`).
 - If you have corrected the same thing twice and it is still wrong, run `/clear` and start again, with what you learned written into the new prompt.
 - When Claude starts going in circles, builds something you did not ask for, or wants to change the tests, press Esc to interrupt.

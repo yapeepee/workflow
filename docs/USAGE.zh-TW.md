@@ -6,7 +6,7 @@
 
 ## 0. 開始之前
 
-- **需求**：Node.js 18 以上、git、最新版 Claude Code（終端機版執行 `claude update`；VS Code 擴充套件從擴充套件頁面更新）。套件用到的 hook exec 形式、skill 的 `effort` 與 `context: fork`、worktree 都是較新的功能。
+- **需求**：Node.js 18 以上、git、最新版 Claude Code（終端機版執行 `claude update`；VS Code 擴充套件從擴充套件頁面更新）。套件用到的 hook exec 形式、skill 的 `context: fork`、worktree 都是較新的功能。
 - **平台**：Windows（原生或 WSL）與 Linux。所有腳本都是 Node，不需要 bash、jq 或 Python。macOS 沒有測過。
 - **套件放哪裡**：任何 repo 以外的資料夾，例如 `D:\tools\solo-ai-team`。放進專案的 repo，它就會出現在 `git status`。程式裡沒有寫死任何路徑；安裝完成後 Claude Code 不會再讀取套件資料夾，只有重新安裝或更新時才需要它。
 - **兩種指令**：安裝指令（`node install.mjs`、`node selftest.mjs`）在套件資料夾執行；檢查指令（`node .solo/engine/…`）在專案資料夾執行。下面的 `D:\work\team-app` 代表你的專案根目錄（有 `.git` 的那一層）。在 WSL 裡指令相同，路徑改成 Linux 寫法，例如 `~/work/team-app`。
@@ -17,7 +17,7 @@
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # 應該顯示 152/152 passed
+node selftest.mjs              # 應該顯示 153/153 passed
 node install.mjs --user-only   # skills、子代理、狀態列、個人 CLAUDE.md → ~/.claude
 ```
 
@@ -91,7 +91,7 @@ git init
 | 2. 完整檢查（專案資料夾） | `node .solo/engine/check.mjs --stage full`；新專案應該全部 PASS，不需要 baseline |
 | 3. 產品規則和第一批決定 | 執行 `/product`，用訪談建立 `.solo/product.md`；在 `.solo/decisions.md` 寫下框架版本、狀態管理方式、樣式策略。`/spec` 規劃時會讀這兩份 |
 | 4. 從第一天開 token-guard | 在 `.solo/config.json` 加上 `"tokenGuard": { "enabled": true }`，並在 Tailwind v4 的 `@theme` 定義 token；新專案沒有舊違規，這是成本最低的時機 |
-| 5. 第一個任務 | 做一個最小的端到端功能（例如一個頁面加一支 API），確認 `/spec` → plan mode → `/phase` → `/wrap` 在這個專案跑得通 |
+| 5. 第一個任務 | 做一個最小的端到端功能（例如一個頁面加一支 API），確認 `/spec` → 計畫 → `/phase` → `/wrap` 在這個專案跑得通 |
 | 6. 把第一個功能變成標準做法 | 執行 `/architecture`：它把這個功能寫成第一批規則和參考檔案，之後的功能都照著做 |
 
 如果先安裝套件、之後才建立專案，執行一次 `node install.mjs "<repo>" --reconfigure`。
@@ -105,7 +105,7 @@ S（一小時內，只動一個區塊）
   /spec → 實作 → /check → /wrap
 
 M（動到幾個檔案或模組）
-  /spec → /clear → Shift+Tab 進 plan mode → 你核准 phase 計畫
+  /spec → /clear → 請 Claude 出計畫 → 你核准 phase 計畫
         → /phase（每個 phase 一次）→ /wrap → /learn
 
 L（跨模組，或超過一天）
@@ -195,7 +195,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 | 做到一半要加或改需求 | 直接跟 Claude 說 | Claude 先分級（見 §4）：範圍內直接做；改到驗收條件先更新任務卡的 Change log 和測試；新功能記進 inbox |
 | 改動放不進現有結構（想加 special case、flag 參數或 `as any`） | 直接跟 Claude 說 | Claude 先做 fit check（見 §4）：列出搜尋結果，再照擁有者的位置寫、先提議結構調整的 phase，或保留補丁並在 Known deviations 登記一行 |
 | 不確定下一件做什麼 | `/spec`（不帶需求） | 從 `.solo/inbox.md` 挑三件事建議你 |
-| M 任務要規劃 | `/clear`，再按 Shift+Tab | 新 session 自動載入任務卡；計畫是幾個短的 phase，核准後存成 `plan.md` |
+| M 任務要規劃 | `/clear`，再請 Claude 出計畫（例如「規劃這個任務」） | 新 session 自動載入任務卡和計畫的格式，你核准之前不改任何檔案；計畫是幾個短的 phase，核准後存成 `plan.md`。用你的 Claude Code 提供的方式審閱：plan mode、計畫分頁或側邊欄，或直接看回覆 |
 | 做 M 任務的下一個 phase | `/phase` | 只寫這個 phase 的測試 → 照標準做法實作 → 檢查 → 對照參考檔案 → 需要時 code review → commit → 標記完成 |
 | 單獨為一個 phase 先寫測試 | `/test-first [n]` | 另一個子代理先寫會失敗的測試（`/phase` 已經包含這一步）；你只要檢查測試名稱 |
 | 遇到 bug | `/bugfix <症狀>` | 先重現問題、找出根因、加上回歸測試，最後才修 |
@@ -233,7 +233,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 ## 7. 額度與中斷
 
 - 狀態列的 `ctx` 是這個 session 用掉的 context，`5h` 和 `7d` 是額度用量；50% 以上變黃、80% 以上變紅。`ctx` 到 60% 時，狀態列會提示你 `/handoff` 再 `/clear`。
-- 模型：套件不指定 session 的模型，用 Claude Code 的預設（2026-09 時，Max 是 Opus 5.5、effort medium）。額度吃緊時用 `/model opusplan`（Opus 規劃、Sonnet 實作）。`/spec`、`/product`、`/architecture` 和 `/refresh` 設了 `model: opus`，不論 session 用哪個模型，它們都跑在 Opus 上。前三個不論 session 開在哪一級，都跑在 effort max；plan mode 則要在規劃 session 一開始打 `/effort max`（只對這個 session 有效），之後 `/phase` 會自己降回 medium。
+- 模型和 effort：套件兩者都不設定，session 和任何 skill 都一樣；用的是 Claude Code 的預設（2026-12 時，Pro 和 Max 是 Opus 5.6、effort medium），要改就用 `/model` 和 `/effort`。依它的文件，在 `/effort` 後面打的等級會存成該模型的預設，`max` 只在單一 session 有效，`/effort status` 會顯示目前生效的等級。寫任務卡、計畫或架構規則的 session 最值得調高等級，因為藍圖錯了是代價最高的錯。額度吃緊時用 `/model opusplan`（Opus 規劃、Sonnet 實作）；這時 `/spec` 和 `/architecture` 也會跑在 Sonnet 上，除非你為它們另外切換模型。
 - Max 5x 方案同時最多開 2 個實作 session，各自在自己的 worktree（`claude -w <name>`）。
 - 同一件事糾正兩次還是不對時，執行 `/clear`，把學到的寫進新的 prompt 重來。
 - Claude 開始繞圈子、做你沒要求的功能，或想修改測試時，按 Esc 中斷。
