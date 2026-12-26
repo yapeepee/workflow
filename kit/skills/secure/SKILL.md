@@ -2,7 +2,6 @@
 name: secure
 description: Careful, project-specific security review of the whole branch — one reviewer in a fresh context traces attacker paths with the project's threat model (.solo/security.md); every finding needs a concrete attack, and the report lists what was verified. Run by /wrap, or when the user asks for a security review (資安、安全檢查、security review). Only in repos that have a .solo/engine/ folder.
 argument-hint: "[extra focus, e.g. 'the new upload flow']"
-effort: high
 allowed-tools:
   - Bash(node .solo/engine/check.mjs *)
   - Bash(node .solo/engine/ledger.mjs *)

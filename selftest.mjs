@@ -429,7 +429,7 @@ try {
   write('.solo/tasks/demo-task/spec.md', '# Demo\nAcceptance:\n- [ ] works\n\n## Change log\n\n## Notes\n- not a change\n');
   r = hook('hook-session-start.mjs', { session_id: sid, cwd: repo, source: 'clear' });
   check('an empty Change log adds nothing, and the next section is not read as changes', /# Demo/.test(r.out) && !/Change log \(approved/.test(r.out) && !/not a change/.test(r.out), r.out);
-  // /spec sends an M task through /clear before plan mode: the planning session must still get the phase format
+  // /spec sends an M task through /clear before the plan is written: that session must still get the phase format
   const planFile = path.join(repo, '.solo', 'tasks', 'demo-task', 'plan.md');
   const planKeep = fs.readFileSync(planFile, 'utf8');
   fs.rmSync(planFile);
@@ -919,6 +919,11 @@ try {
     skillNames.filter((s) => nameOf(s) !== s || RESERVED.includes(s)).join(', '),
   );
   const nameOfInstalled = (file) => (fs.readFileSync(file, 'utf8').match(/^name:\s*(\S+)\s*$/m) || [])[1];
+  // A skill's model and effort hold only for the turn it starts in (measured on Claude Code 2.1.358), and on that turn
+  // they replace the level you chose. So the kit sets neither: both are yours, through /model and /effort.
+  const frontmatter = (s) => fs.readFileSync(path.join(KIT, 'skills', s, 'SKILL.md'), 'utf8').split(/^---$/m)[1] || '';
+  const pinned = skillNames.filter((s) => /^(model|effort):/m.test(frontmatter(s)));
+  check('no kit skill sets a model or an effort, and none sends you to plan mode or to /effort', pinned.length === 0 && !skillNames.some((s) => /plan mode|\/effort/i.test(fs.readFileSync(path.join(KIT, 'skills', s, 'SKILL.md'), 'utf8'))), pinned.join(', '));
   const shipCommand = /(?<![\w>*}.])\/ship(?!\.md|[\w-])/; // the command, not tasks/<slug>/ship.md
   const saysShip = ['skills', 'templates', 'agents', 'engine'].flatMap((d) => walk(path.join(KIT, d))).filter((f) => shipCommand.test(fs.readFileSync(f, 'utf8')));
   check('nothing the kit installs sends you to /ship, which would run Claude Code\'s command (commit, push, pull request)', saysShip.length === 0, saysShip.join(', '));
@@ -929,13 +934,18 @@ try {
   fs.writeFileSync(oldShip, fs.readFileSync(newWrap, 'utf8').replace(/^name: wrap$/m, 'name: ship'));
   const asBefore = (text) => text.replace(/\/wrap(?![\w-])/g, '/ship');
   const indexNow = fs.readFileSync(indexFile, 'utf8');
-  fs.writeFileSync(localFile, `${asBefore(mineLocal)}- my own note: after /ship, tell the team\n`);
+  // ...and the line that sent M tasks through plan mode, which the kit no longer names
+  const planLine = mineLocal.split('\n').find((l) => l.startsWith('- Non-trivial work starts with'));
+  const planLineBefore = planLine.replace('M tasks get a plan that I approve before any code', 'M tasks go through plan mode before any code');
+  const olderLocal = `${asBefore(mineLocal).replace(planLine, planLineBefore)}- my own note: after /ship, tell the team\n`;
+  fs.writeFileSync(localFile, olderLocal);
   fs.writeFileSync(indexFile, asBefore(indexNow));
   const kept = spawnSync(process.execPath, [INSTALL, mine], { encoding: 'utf8', env });
   const keptLocal = fs.readFileSync(localFile, 'utf8');
   check(
-    "an install from before /ship was renamed: the kit's own lines in CLAUDE.local.md and the index now say /wrap, and a line of yours keeps /ship and is named in the notes",
+    "an install from before /ship was renamed: the kit's own lines in CLAUDE.local.md and the index now say /wrap and ask for an approved plan instead of plan mode, and a line of yours keeps /ship and is named in the notes",
     kept.status === 0 &&
+      olderLocal.includes('M tasks go through plan mode before any code') &&
       keptLocal === `${mineLocal}- my own note: after /ship, tell the team\n` &&
       fs.readFileSync(indexFile, 'utf8') === indexNow &&
       /CLAUDE\.local\.md still says \/ship in 1 line\(s\) the kit did not write/.test(kept.stdout) &&

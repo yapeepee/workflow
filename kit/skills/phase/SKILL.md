@@ -3,7 +3,6 @@ name: phase
 description: 做 plan.md 的下一個 phase：只為這個 phase 寫測試 → 照 architecture.md 的標準做法實作 → 檢查 → 對照參考檔案 → 需要時 code review → commit 點 → 標記完成
 argument-hint: "[phase 編號]（留空：第一個還沒完成的 phase）"
 disable-model-invocation: true
-effort: medium
 allowed-tools:
   - Bash(node .solo/engine/check.mjs *)
 metadata:

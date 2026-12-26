@@ -2,7 +2,6 @@
 name: sweep
 description: 每週清理：找死碼、沒用的依賴、過期的 TODO 與 feature flag，小步刪除並逐步驗證
 disable-model-invocation: true
-effort: medium
 metadata:
   kit: solo-ai-team
 ---

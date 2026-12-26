@@ -2,7 +2,6 @@
 name: handoff
 description: 交接：先把對話裡還沒落檔的需求寫進 .solo/requirements/，再把目前進度寫進 progress.md，之後 /clear 也不會失憶（比 /compact 省額度）。context 超過一半或要休息超過一小時時使用
 disable-model-invocation: true
-effort: low
 metadata:
   kit: solo-ai-team
 ---

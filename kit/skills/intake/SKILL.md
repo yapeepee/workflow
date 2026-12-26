@@ -2,7 +2,6 @@
 name: intake
 description: 把一份需求來源收進 .solo/requirements/（Jira 卡、需求文件、照片、會議或口頭確認）：儲存原文、和上一版比對、更新各功能的規則與待確認問題，並回報影響到哪些已完成的規則和任務。使用者帶來 Jira 卡號、新需求、需求變更，或說「跟需求方確認了…」時使用
 argument-hint: "<Jira 卡號、檔案路徑，或直接貼上內容>（留空：這段對話裡提到的需求）"
-effort: high
 allowed-tools:
   - Bash(node .solo/engine/requirements.mjs)
   - Bash(node .solo/engine/requirements.mjs *)

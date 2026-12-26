@@ -3,7 +3,6 @@ name: proto
 description: 原型：用 2–3 個丟棄式原型比較不同方向，挑一個再走 /spec 正式流程（對應 Anthropic 的「原型多、上線少」）
 argument-hint: "<想法> [2|3] [--branch]"
 disable-model-invocation: true
-effort: low
 metadata:
   kit: solo-ai-team
 ---

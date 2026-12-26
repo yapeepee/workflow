@@ -2,7 +2,6 @@
 name: bugfix
 description: Bug runbook — reproduce, find the root cause, add a regression test, fix, verify. Use when the user reports a bug, an error message, a stack trace, a failing test or unexpected behavior (bug、錯誤、壞掉、跑不動、例外).
 argument-hint: "<症狀、錯誤訊息或 issue 連結>"
-effort: high
 metadata:
   kit: solo-ai-team
 ---

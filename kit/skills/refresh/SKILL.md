@@ -2,8 +2,6 @@
 name: refresh
 description: 新模型或 Claude Code 大改版之後：刪掉已經不需要的規則與補丁，讓整套設定維持精簡
 disable-model-invocation: true
-model: opus
-effort: high
 allowed-tools:
   - Bash(git ls-files *)
 metadata:

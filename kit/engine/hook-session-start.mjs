@@ -114,11 +114,11 @@ if (spec) lines.push('--- spec.md ---', spec);
 if (changes.length) lines.push('--- spec.md Change log (approved changes, newest last) ---', ...changes);
 const phase = hasPlan ? currentPhase(path.join(dir, 'plan.md')) : null;
 if (phase) lines.push(phase);
-// /spec sends an M task through /clear before plan mode, so the phase format it describes would be lost with the old
+// /spec sends an M task through /clear before the plan is written, so the phase format it describes would be lost with the old
 // context. Carry it into the planning session until plan.md exists.
 if (!hasPlan && /^Size:\s*M\b/m.test(spec)) {
   lines.push(
-    `--- plan format for this M task: plan mode first; after the user approves, save the plan to .solo/tasks/${slug}/plan.md as short phases (about 150 lines in total), each small enough to review on its own ---`,
+    `--- plan format for this M task: plan first and change no file until the user approves; then save the plan to .solo/tasks/${slug}/plan.md as short phases (about 150 lines in total), each small enough to review on its own ---`,
     '## Phase <n> — <goal> · status: todo',
     'Type: behavior | structural (no behavior change: no assertion may change)',
     'Files: <files it changes>',

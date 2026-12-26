@@ -3,8 +3,6 @@ name: spec
 description: 把需求變成任務卡（有編號、可以機械檢查的驗收條件），對照 product.md 的產品規則、requirements/ 的功能規則和 architecture.md 的標準做法。大功能或需求模糊時先訪談；M/L 任務要你核准任務卡，需要新的架構做法時也會先問你
 argument-hint: "<要做的功能或要修的問題>（留空：從 .solo/inbox.md 挑）"
 disable-model-invocation: true
-model: opus
-effort: max
 metadata:
   kit: solo-ai-team
 ---
@@ -56,7 +54,7 @@ Turn the request into a task card whose acceptance criteria a machine can check.
 7. Write the slug to `.solo/ACTIVE` (the slug only, one line). If the task came from `.solo/inbox.md`, delete that line there.
 8. Reply with the card and the next step:
    - S → implement now; `/check` before calling it done, then `/wrap`.
-   - M → run `/clear` first (the new session loads this card automatically), then `/effort max` for the planning session (plan mode is not a skill, so it plans at the session's level, and max can only be set per session; `/phase` drops back to medium on its own), then plan mode (Shift+Tab). The plan is a short list of phases, at most ~150 lines in total:
+   - M → run `/clear` first (the new session loads this card automatically), then ask for the plan. No file changes before I approve it. The plan is a short list of phases, at most ~150 lines in total:
      ```
      ## Phase <n> — <goal> · status: todo
      Type: behavior | structural (no behavior change: no assertion may change)

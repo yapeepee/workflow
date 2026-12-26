@@ -861,6 +861,18 @@ if (existingLocal !== null && !existingLocal.includes('/learn proposes additions
 }
 
 renameCommandsIn(localMdFile, fs.readFileSync(path.join(KIT, 'templates', 'CLAUDE.local.md'), 'utf8'));
+// The Workflow line that sent M tasks through plan mode. The plan is still required; the mode is not: some Claude Code
+// clients show a plan in a tab or a side panel instead, and a line that names the mode sends Claude looking for it.
+const PLAN_LINE_WAS =
+  '- Non-trivial work starts with `/spec`. M tasks go through plan mode before any code; the approved plan is saved to `.solo/tasks/<slug>/plan.md` as short phases, and each phase runs with `/phase` (its own tests, checks, review and commit).';
+const planLineNow = templateLines('CLAUDE.local.md', '- Non-trivial work starts with', '- Non-trivial work starts with');
+const localNow = readText(localMdFile);
+if (localNow !== null && localNow.includes(PLAN_LINE_WAS)) {
+  log.push(`  update  ${shown(localMdFile)} (the kit's own line: an M task needs a plan you approve, not plan mode)`);
+  if (!DRY) fs.writeFileSync(localMdFile, localNow.replace(PLAN_LINE_WAS, planLineNow));
+} else if (localNow !== null && /\bplan mode\b/i.test(localNow)) {
+  notes.push(`${shown(localMdFile)} still sends work through plan mode in a line the kit did not write. The kit now asks only for a plan you approve before any code: reword that line if your Claude Code has no plan mode to switch to.`);
+}
 
 // 7) .claude/settings.local.json — hooks, model, permissions (personal, merged with what is already there)
 const ours = withPowerShellRules(readJson(path.join(KIT, 'settings.json')));

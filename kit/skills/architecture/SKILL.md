@@ -3,8 +3,6 @@ name: architecture
 description: 架構健檢：主 session 自己讀完整個專案，寫出 .solo/architecture.md（規則、每種改動的標準做法與參考檔案、已知例外），列出問題和可以改成機械檢查的規則。加上 check 只比對目前的改動有沒有偏離
 argument-hint: "[check [base]]（留空：完整健檢；check：比對改動與規則）"
 disable-model-invocation: true
-model: opus
-effort: max
 allowed-tools:
   - Bash(git ls-files)
   - Bash(git ls-files *)

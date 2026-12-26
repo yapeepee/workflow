@@ -2,7 +2,6 @@
 name: learn
 description: 任務收尾：把這次的錯誤與修正記進 ledger，決定要寫進記憶、改 skill，還是升級成機械檢查
 disable-model-invocation: true
-effort: medium
 allowed-tools:
   - Bash(node .solo/engine/ledger.mjs *)
   - Bash(git ls-files *)

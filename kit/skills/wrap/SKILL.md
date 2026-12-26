@@ -3,7 +3,6 @@ name: wrap
 description: 任務收尾（每個任務一次）：完整檢查 → test guard → 還沒 review 的改動 → 針對專案的安全審查（/secure）→ 比對架構決策與 architecture.md → 驗收對照 → 更新需求規則的狀態 → 交付 → 任務資料夾歸檔到 .solo/history/。共用 repo 預設只準備 commit 計畫與 PR 說明，不動 git
 argument-hint: "[manual|commit|pr|direct]"
 disable-model-invocation: true
-effort: medium
 allowed-tools:
   - Bash(node .solo/engine/check.mjs *)
   - Bash(node .solo/engine/test-guard.mjs *)

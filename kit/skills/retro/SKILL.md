@@ -2,7 +2,6 @@
 name: retro
 description: 每週回顧：從 git 紀錄、ledger 與上週回顧找出本週最大的單一瓶頸，只挑一個改善實驗
 disable-model-invocation: true
-effort: medium
 allowed-tools:
   - Bash(git log *)
   - Bash(node .solo/engine/ledger.mjs *)

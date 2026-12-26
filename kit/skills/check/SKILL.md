@@ -2,7 +2,6 @@
 name: check
 description: Run the project's verification (lint, types, tests, build) through the compact runner and fix what fails. Use before saying a task is done, after a large change, or when the user asks to verify / test / 驗證 / 檢查 — only in repos that have a .solo/engine/ folder.
 argument-hint: "[stop|full]"
-effort: medium
 allowed-tools:
   - Bash(node .solo/engine/check.mjs *)
   - Bash(node .solo/engine/snap.mjs *)
