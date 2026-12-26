@@ -7,12 +7,14 @@
 //   so an unfixable failure can't burn your usage in a loop.
 // - Only environment failures (dependencies missing or half-installed) → does not block, because Claude can't fix
 //   those by editing code; tells you the restore command instead (npm ci / dotnet restore).
-// - Guards see what passing checks hide: tests that got weaker than in HEAD (test-guard.mjs), and patches on changed
-//   lines such as a suppression or a swallowed error (patch-guard.mjs). Each distinct finding blocks once, so Claude
-//   restores it, runs the fit check or says why; after that the PASS line keeps showing it to you.
+// - Guards see what passing checks hide: tests that got weaker than in HEAD (test-guard.mjs), patches on changed
+//   lines such as a suppression or a swallowed error (patch-guard.mjs), and a change to what the checks themselves
+//   verify, such as a step switched off or failures recorded as known (check-guard.mjs). Each distinct finding blocks
+//   once, so Claude restores it, runs the fit check or says why; after that the line you see keeps showing it.
 import fs from 'node:fs';
 import { loadConfig, loadState, out, readStdinJson, repoRoot, saveState } from './lib.mjs';
 import { formatReport, runStage } from './check.mjs';
+import { findCheckChanges, formatCheckChanges, signature as checkSignature, snapshotChecks } from './check-guard.mjs';
 import { findPatches, formatPatches, signature as patchSignature } from './patch-guard.mjs';
 import { findWeakenedTests, formatWeakened, signature as testSignature } from './test-guard.mjs';
 
@@ -20,21 +22,53 @@ const input = readStdinJson();
 const sid = input.session_id;
 const state = loadState(sid);
 const edited = (state.edited || []).filter((f) => fs.existsSync(f));
-if (!edited.length || state.suspended) process.exit(0);
+const runChecks = edited.length > 0 && !state.suspended;
+
+// The check guard looks at files no edit list covers, so it runs even when no code was edited or the checks are paused.
+let checkChanges = [];
+try {
+  if (state.checks) checkChanges = findCheckChanges(state.checks, snapshotChecks(state.checks.root));
+} catch {
+  /* a guard must never break the Stop hook */
+}
+if (!runChecks && !checkChanges.length) process.exit(0);
+
+const judge = (g, found) => {
+  const sig = found.length ? g.signature(found) : '';
+  const seen = new Set(state[g.seenKey] || []);
+  return { ...g, found, sig, seen, fresh: found.length > 0 && !seen.has(sig) };
+};
+const markSeen = (shown) => {
+  for (const g of shown) state[g.seenKey] = [...g.seen, g.sig].slice(-50); // only once Claude has actually been shown it
+};
+const checkGuard = judge(
+  {
+    seenKey: 'checkGuardSeen',
+    signature: checkSignature,
+    format: formatCheckChanges,
+    flag: (found) => `this turn changed what the checks verify: ${found.slice(0, 3).map((c) => c.text).join('; ')}${found.length > 3 ? `; ${found.length - 3} more` : ''}`,
+  },
+  checkChanges,
+);
 
 const root = repoRoot(input.cwd || process.cwd());
 let cfg;
 try {
   cfg = loadConfig(root);
 } catch (e) {
-  out({ systemMessage: `solo: ${e.message}` });
+  // No check can run on a config that is not valid JSON. Broken in this turn, that is the check guard's finding.
+  if (checkGuard.fresh) {
+    markSeen([checkGuard]);
+    saveState(sid, state);
+    out({ decision: 'block', reason: checkGuard.format(checkGuard.found) });
+  } else out({ systemMessage: `solo: ${e.message}` });
   process.exit(0);
 }
 
-const res = runStage({ root, cfg, stage: 'stop', files: edited });
+const res = runChecks ? runStage({ root, cfg, stage: 'stop', files: edited }) : { ok: true, results: [] };
 const ran = res.results.filter((r) => r.status !== 'skip');
 
-const guards = [
+const codeGuards = [
   {
     seenKey: 'testGuardSeen',
     find: findWeakenedTests,
@@ -52,27 +86,23 @@ const guards = [
 ].map((g) => {
   let found = [];
   try {
-    found = g.find(root, cfg, { files: edited });
+    if (runChecks) found = g.find(root, cfg, { files: edited });
   } catch {
     /* a guard must never break the Stop hook */
   }
-  const sig = found.length ? g.signature(found) : '';
-  const seen = new Set(state[g.seenKey] || []);
-  return { ...g, found, sig, seen, fresh: found.length > 0 && !seen.has(sig) };
+  return judge(g, found);
 });
+const guards = [...codeGuards, checkGuard];
 const fresh = guards.filter((g) => g.fresh);
-const markSeen = () => {
-  for (const g of fresh) state[g.seenKey] = [...g.seen, g.sig].slice(-50); // only once Claude has actually been shown it
-};
 
 if (res.ok && !fresh.length) {
-  saveState(sid, { ...state, edited: [], fails: 0, suspended: false });
+  if (runChecks) saveState(sid, { ...state, edited: [], fails: 0, suspended: false });
   const flagged = guards
     .filter((g) => g.found.length)
     .map((g) => ` · ⚠ ${g.flag(g.found)}`)
     .join('');
   // seconds per step, because this runs every turn: a step that is always slow belongs in "full" only
-  if (ran.length || flagged) out({ systemMessage: `solo check PASS${ran.length ? `: ${ran.map((r) => `${r.stack}/${r.step} ${(r.ms / 1000).toFixed(1)}s`).join(', ')}` : ''}${flagged}` });
+  if (ran.length || flagged) out({ systemMessage: `solo check${runChecks ? ' PASS' : ''}${ran.length ? `: ${ran.map((r) => `${r.stack}/${r.step} ${(r.ms / 1000).toFixed(1)}s`).join(', ')}` : ''}${flagged}` });
   process.exit(0);
 }
 
@@ -93,7 +123,7 @@ if (!res.ok && failing.every(notClaudes)) {
 
 if (res.ok) {
   // checks are green but a guard found something new: ask once, then let it through (flagged) on the next stop
-  markSeen();
+  markSeen(fresh);
   saveState(sid, { ...state, edited });
   out({ decision: 'block', reason: fresh.map((g) => g.format(g.found)).join('\n\n') });
   process.exit(0);
@@ -107,7 +137,7 @@ if (state.fails > cfg.limits.stopRetries) {
   });
   process.exit(0);
 }
-markSeen();
+markSeen(fresh);
 saveState(sid, { ...state, edited });
 out({
   decision: 'block',

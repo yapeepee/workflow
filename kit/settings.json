@@ -20,6 +20,7 @@
       "Bash(git worktree list *)"
     ],
     "ask": [
+      "Bash(node .solo/engine/check.mjs *--update-baseline*)",
       "Bash(git commit *)",
       "Bash(git push *)",
       "Bash(git reset --hard *)",

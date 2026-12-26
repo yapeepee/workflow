@@ -3,9 +3,11 @@
 // instead of answering from memory. Only file names go into the context, never the rules, and nothing at all when the
 // prompt matches no feature. A source key (PROJ-52) that has no snapshot yet gets a reminder to /intake it, so a new
 // card's requirements are written down before the conversation that discussed them is cleared.
+// It is also where a turn begins, so it records what the checks verify at that moment, for the check guard.
 import fs from 'node:fs';
 import path from 'node:path';
-import { readStdinJson, repoRoot } from './lib.mjs';
+import { snapshotChecks } from './check-guard.mjs';
+import { loadState, readStdinJson, repoRoot, saveState } from './lib.mjs';
 import { historyDir, readIndex, readText, reqDir } from './requirements.mjs';
 
 const MAX_FILES = 5;
@@ -14,6 +16,13 @@ function main() {
   const input = readStdinJson();
   const prompt = String(input.prompt || '');
   const root = repoRoot(input.cwd || process.cwd());
+  // A turn begins here: the Stop hook compares what the checks verify with this moment (check-guard.mjs).
+  try {
+    const checks = snapshotChecks(root);
+    if (input.session_id) saveState(input.session_id, { ...loadState(input.session_id), checks });
+  } catch {
+    /* the guard then has nothing to compare with; the prompt goes on */
+  }
   const index = prompt.trim() ? readIndex(root) : null;
   if (!index) return;
   const dir = reqDir(root);

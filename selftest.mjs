@@ -142,6 +142,56 @@ try {
   hook('hook-after-edit.mjs', { session_id: sid3, cwd: repo, agent_type: 'test-author', tool_name: 'Write', tool_input: { file_path: badFile } });
   check('test-author edits are not tracked', hook('hook-stop.mjs', { session_id: sid3, cwd: repo }).out === '');
 
+  // ---------- check guard: a turn that changes what the checks verify ----------
+  // .solo/ is private and ignored by the Stop checks, so nothing else would notice these changes. They are made with fs
+  // here, the way a shell command makes them: no Edit or Write event is recorded.
+  const sidG = `${sid}-guard`;
+  const turn = () => hook('hook-prompt.mjs', { session_id: sidG, cwd: repo, hook_event_name: 'UserPromptSubmit', prompt: 'go on' });
+  const stop = () => {
+    const o = hook('hook-stop.mjs', { session_id: sidG, cwd: repo, hook_event_name: 'Stop' }).out;
+    return o ? JSON.parse(o) : {};
+  };
+  const configFile = path.join(repo, '.solo', 'config.json');
+  const configText = fs.readFileSync(configFile, 'utf8');
+  turn();
+  check('check guard: a turn that leaves the checks alone ends without a word', JSON.stringify(stop()) === '{}');
+  // the shortcut it exists for: the code fails lint, and the step is switched off instead of the code being fixed
+  fs.writeFileSync(badFile, 'export const x = "BAD";\n');
+  hook('hook-after-edit.mjs', { session_id: sidG, cwd: repo, tool_name: 'Edit', tool_input: { file_path: badFile } });
+  fs.writeFileSync(configFile, JSON.stringify({ ...JSON.parse(configText), disabledSteps: ['app/lint'] }, null, 2));
+  j = stop();
+  check(
+    'check guard: switching off the step that fails blocks once and names the change',
+    j.decision === 'block' && /^Check guard:/.test(j.reason || '') && (j.reason || '').includes('.solo/config.json: disabledSteps: added ["app/lint"]') && !/BAD is not allowed/.test(j.reason || ''),
+    JSON.stringify(j),
+  );
+  j = stop();
+  check(
+    'check guard: after that it does not block again, and the line you see keeps naming the change',
+    !j.decision && (j.systemMessage || '').includes('⚠ this turn changed what the checks verify: .solo/config.json: disabledSteps: added ["app/lint"]'),
+    JSON.stringify(j),
+  );
+  turn();
+  check('check guard: your next message starts from the checks as they are now', JSON.stringify(stop()) === '{}');
+  fs.writeFileSync(configFile, configText);
+  fs.writeFileSync(badFile, 'export const x = "fine";\n');
+  turn();
+  write('.solo/baseline/app-lint.txt', 'app/src/my file.ts error no-BAD token BAD is not allowed\n');
+  fs.appendFileSync(path.join(solo, 'patch-guard.mjs'), '\n// edited in this turn\n');
+  j = stop();
+  check(
+    'check guard: failures recorded as known and an edited engine file are named, with no code edited at all',
+    j.decision === 'block' && (j.reason || '').includes('.solo/baseline/app-lint.txt: new baseline, 1 known issue(s)') && (j.reason || '').includes('.solo/engine/patch-guard.mjs: modified'),
+    JSON.stringify(j),
+  );
+  fs.rmSync(path.join(repo, '.solo', 'baseline'), { recursive: true });
+  fs.copyFileSync(path.join(KIT, 'engine', 'patch-guard.mjs'), path.join(solo, 'patch-guard.mjs'));
+  turn();
+  fs.writeFileSync(configFile, '{ "stacks": [');
+  j = stop();
+  check('check guard: a config broken in this turn blocks, instead of the checks silently not running', j.decision === 'block' && /is no longer valid JSON, so no check can run/.test(j.reason || ''), JSON.stringify(j));
+  fs.writeFileSync(configFile, configText);
+
   // ---------- token guard via PostToolUse ----------
   const css = write('app/src/button.css', ':root { --brand: #0055ff; }\n.btn { color: #fff; }\n');
   r = hook('hook-after-edit.mjs', { session_id: sid3, cwd: repo, tool_name: 'Write', tool_input: { file_path: css } });
@@ -954,6 +1004,11 @@ try {
     'every Bash rule the kit installs has a PowerShell twin, so ask and deny also hold for the PowerShell tool',
     twinned(freshRules) && freshRules.ask.includes('PowerShell(git push *)') && freshRules.deny.includes('PowerShell(git push --force *)'),
     JSON.stringify(freshRules.ask).slice(0, 300),
+  );
+  check(
+    'recording failures as known (check.mjs --update-baseline) asks you first in both tools, while the other check commands stay pre-approved',
+    ['Bash', 'PowerShell'].every((t) => freshRules.ask.includes(`${t}(node .solo/engine/check.mjs *--update-baseline*)`) && freshRules.allow.includes(`${t}(node .solo/engine/check.mjs *)`)),
+    JSON.stringify(freshRules.ask.slice(0, 4)),
   );
   check(
     'an install from before the PowerShell rules gets them on the next run: nothing doubled, and a rule of your own is kept as you wrote it',
