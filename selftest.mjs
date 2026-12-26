@@ -936,6 +936,9 @@ try {
   sj.hooks.Stop.push({ hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PROJECT_DIR}/.solo/engine/hook-stop.mjs'] }] }); // older kit version
   sj.hooks.Stop.push({ hooks: [{ type: 'command', command: 'echo mine' }] }); // a hook of your own
   sj.model = 'opusplan'; // what older kits wrote
+  const freshRules = JSON.parse(JSON.stringify(sj.permissions));
+  for (const k of ['allow', 'ask', 'deny']) sj.permissions[k] = sj.permissions[k].filter((rule) => !rule.startsWith('PowerShell(')); // an install from before the PowerShell rules
+  sj.permissions.ask.push('Bash(make deploy *)'); // a rule of your own
   fs.writeFileSync(localSettings, JSON.stringify(sj));
   const again = spawnSync(process.execPath, [INSTALL, mine], { encoding: 'utf8', env });
   const merged = JSON.parse(fs.readFileSync(localSettings, 'utf8'));
@@ -943,6 +946,22 @@ try {
     'reinstall replaces old kit hooks and keeps your own',
     again.status === 0 && merged.hooks.Stop.length === 2 && merged.hooks.Stop.some((grp) => JSON.stringify(grp).includes('echo mine')) && merged.hooks.SessionStart.length === 1 && merged.hooks.PostToolUse.length === 1 && merged.hooks.UserPromptSubmit.length === 1,
     again.stderr || JSON.stringify(merged.hooks.Stop).slice(0, 300),
+  );
+  // A rule written for Bash does not apply to Claude Code's PowerShell tool (Windows), so each of the kit's has a twin.
+  const kitRules = JSON.parse(fs.readFileSync(path.join(KIT, 'settings.json'), 'utf8')).permissions;
+  const twinned = (p) => ['allow', 'ask', 'deny'].every((k) => kitRules[k].filter((rule) => rule.startsWith('Bash(')).every((rule) => p[k].includes(rule) && p[k].includes(`PowerShell(${rule.slice(5)}`)));
+  check(
+    'every Bash rule the kit installs has a PowerShell twin, so ask and deny also hold for the PowerShell tool',
+    twinned(freshRules) && freshRules.ask.includes('PowerShell(git push *)') && freshRules.deny.includes('PowerShell(git push --force *)'),
+    JSON.stringify(freshRules.ask).slice(0, 300),
+  );
+  check(
+    'an install from before the PowerShell rules gets them on the next run: nothing doubled, and a rule of your own is kept as you wrote it',
+    twinned(merged.permissions) &&
+      ['allow', 'ask', 'deny'].every((k) => new Set(merged.permissions[k]).size === merged.permissions[k].length) &&
+      merged.permissions.ask.includes('Bash(make deploy *)') &&
+      !merged.permissions.ask.includes('PowerShell(make deploy *)'),
+    JSON.stringify(merged.permissions.ask).slice(0, 400),
   );
   const droppedOldModel = !('model' in merged);
   merged.model = 'sonnet'; // a model you chose yourself

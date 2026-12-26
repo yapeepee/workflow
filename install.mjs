@@ -399,6 +399,18 @@ function detect() {
 }
 
 // ---------------- settings merge ----------------
+// On Windows, Claude Code can run commands through a PowerShell tool, and a rule written for Bash does not apply to it:
+// with `Bash(git log *)` denied, the same command still ran through PowerShell (checked on Claude Code 2.1.358). So every
+// Bash rule of the kit gets a PowerShell twin. They are generated here, not listed in kit/settings.json, so that the two
+// cannot drift apart. Rules of your own are yours to write for both tools.
+function withPowerShellRules(settings) {
+  const permissions = { ...settings.permissions };
+  for (const k of ['allow', 'ask', 'deny']) {
+    permissions[k] = (permissions[k] || []).flatMap((rule) => (rule.startsWith('Bash(') ? [rule, `PowerShell(${rule.slice('Bash('.length)}`] : [rule]));
+  }
+  return { ...settings, permissions };
+}
+
 function mergeSettings(existing, ours) {
   const res = { ...ours, ...existing };
   // Older kits pinned "opusplan" (Opus plans, Sonnet builds) because Opus used to cost far more. The kit now leaves the
@@ -821,7 +833,7 @@ if (existingLocal !== null && !existingLocal.includes('/learn proposes additions
 renameCommandsIn(localMdFile, fs.readFileSync(path.join(KIT, 'templates', 'CLAUDE.local.md'), 'utf8'));
 
 // 7) .claude/settings.local.json — hooks, model, permissions (personal, merged with what is already there)
-const ours = readJson(path.join(KIT, 'settings.json'));
+const ours = withPowerShellRules(readJson(path.join(KIT, 'settings.json')));
 const settingsFile = path.join(TARGET, '.claude', 'settings.local.json');
 const existingSettings = readJson(settingsFile);
 if (existingSettings) write(settingsFile, `${JSON.stringify(mergeSettings(existingSettings, ours), null, 2)}\n`, { overwrite: true });
