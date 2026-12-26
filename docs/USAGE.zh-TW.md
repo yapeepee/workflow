@@ -17,7 +17,7 @@
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # 應該顯示 149/149 passed
+node selftest.mjs              # 應該顯示 152/152 passed
 node install.mjs --user-only   # skills、子代理、狀態列、個人 CLAUDE.md → ~/.claude
 ```
 
@@ -224,6 +224,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 - 失敗的原因只有依賴壞掉（例如 `node_modules` 沒裝好）時，不會擋 Claude，而是直接告訴你要執行哪個還原指令。
 - Claude 發現和任務無關的問題時，會記進 `.solo/inbox.md`，不會當場處理。
 - 開新 session、`/clear` 或 compact 之後，目前的任務卡（含 Change log）、目前的 phase 和進度會自動載入。
+- `~/.claude` 裡的 skills 和這個 repo 的 engine 來自不同版本的套件時（兩邊各自由不同次的安裝更新），session 開始時會指出，附上兩邊的安裝日期和一個會同時更新兩邊的指令。
 - prompt 提到某個有需求檔的功能時（出現它的關鍵字，或它的規則引用的卡號），Claude 會被告知回答前該讀哪個檔案；規則本身不會被載入。還沒有快照的卡號，會提醒你 `/intake`。
 - Claude 編輯需求、`questions.md`、`decisions.md`、`product.md`、`architecture.md`、任務卡或 `.solo/history/` 裡的紀錄時會立刻檢查，有問題就直接交回給 Claude。
 - 每個 session 和每個自訂子代理都會載入 `.solo/product.md`、`.solo/architecture.md` 和需求索引 `.solo/requirements/index.md`（由 `CLAUDE.local.md` 匯入）；內建的 `/code-review` 也會看到它們。`product.md` 和 `architecture.md` 還沒寫的時候，它們只有兩行，提示你用哪個指令建立。
@@ -242,7 +243,7 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 | 位置 | 內容 | 誰看得到 |
 |---|---|---|
 | `~/.claude/skills/`、`~/.claude/agents/` | 16 個 skill、4 個子代理 | 只有你；不在任何 repo 裡 |
-| `~/.claude/CLAUDE.md`、`~/.claude/solo-statusline.mjs` | 個人偏好、額度狀態列 | 只有你 |
+| `~/.claude/CLAUDE.md`、`~/.claude/solo-statusline.mjs`、`~/.claude/solo-kit.json` | 個人偏好、額度狀態列、skills 安裝自哪個版本的套件 | 只有你 |
 | `<repo>/.solo/` | engine、`config.json`、`rules/`、`ledger.json`、`decisions.md`、`inbox.md`、`product.md`（產品規則）、`architecture.md`（架構規則與標準做法）、`requirements/`（索引、一個功能一份檔案、`sources/`）、`questions.md`（待確認的需求問題）、`architecture-review-*.md`（健檢報告）、`security.md`（威脅模型）、任務狀態、`history/`（紀錄：決策紀錄、已回答的問題、規則的舊值、已出貨的任務）、log、baseline | 只有你（被 `.git/info/exclude` 排除） |
 | `<repo>/CLAUDE.local.md` | 你對這個專案的指令 | 只有你（Claude Code 官方的個人檔名，同樣被排除） |
 | `<repo>/.claude/settings.local.json` | hooks、模型、權限 | 只有你（Claude Code 官方的個人設定檔，同樣被排除） |
@@ -345,4 +346,4 @@ Claude 要加以下任何一種東西之前，會先做 fit check：針對單一
 
 **專案層**：刪掉 repo 裡的 `.solo/`、`CLAUDE.local.md`、`.worktreeinclude`（檔案開頭有 `solo-ai-team` 註記的才是套件建立的），以及 `proto.dir` 資料夾（如果用過 `/proto`）。`.claude/settings.local.json` 裡如果還有你自己的權限設定，只刪掉指向 `.solo/engine/` 的四個 hook；整個檔案都是套件寫的話就直接刪掉。最後把 `.git/info/exclude` 裡 `# solo-ai-team` 那一段刪掉。這些都不會影響團隊的 repo。
 
-**個人層**：刪掉 `~/.claude/skills/` 裡的 16 個 skill 資料夾、`~/.claude/agents/` 裡的 4 個檔案和 `~/.claude/solo-statusline.mjs`，再從 `~/.claude/settings.json` 移除 `statusLine`。
+**個人層**：刪掉 `~/.claude/skills/` 裡的 16 個 skill 資料夾、`~/.claude/agents/` 裡的 4 個檔案、`~/.claude/solo-statusline.mjs` 和 `~/.claude/solo-kit.json`，再從 `~/.claude/settings.json` 移除 `statusLine`。

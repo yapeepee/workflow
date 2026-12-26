@@ -17,7 +17,7 @@ How to install it, use it day to day, configure it and troubleshoot it. The desi
 ```powershell
 git clone https://github.com/yapeepee/workflow.git D:\tools\solo-ai-team
 cd D:\tools\solo-ai-team
-node selftest.mjs              # should print 149/149 passed
+node selftest.mjs              # should print 152/152 passed
 node install.mjs --user-only   # skills, subagents, status line, personal CLAUDE.md → ~/.claude
 ```
 
@@ -224,6 +224,7 @@ The main session reads the code, analyses and designs itself, because a subagent
 - When the only cause of a failure is broken dependencies (for example a `node_modules` that is not installed properly), Claude is not blocked; you are told which restore command to run instead.
 - When Claude notices a problem unrelated to the task, it writes it to `.solo/inbox.md` instead of dealing with it on the spot.
 - After a new session, `/clear` or a compact, the current task card (with its Change log), the current phase and progress load automatically.
+- When the skills in `~/.claude` and this repo's engine come from different versions of the kit (each is updated by its own run of the installer), the session start says so, with both install dates and the command that updates both.
 - When a prompt mentions a feature that has a requirements file (one of its keywords, or a card its rules cite), Claude is told which file to read before it answers; the rules themselves are not loaded. A card with no snapshot yet gets a reminder to `/intake` it.
 - When Claude edits the requirements, `questions.md`, `decisions.md`, `product.md`, `architecture.md`, a task card or a record in `.solo/history/`, they are checked at once, and any problem goes straight back to Claude.
 - Every session and every custom subagent loads `.solo/product.md`, `.solo/architecture.md` and the requirements index `.solo/requirements/index.md` (imported by `CLAUDE.local.md`); the built-in `/code-review` sees them too. Until `product.md` and `architecture.md` are written, each is two lines naming the command that builds it.
@@ -242,7 +243,7 @@ The main session reads the code, analyses and designs itself, because a subagent
 | Location | Contents | Who can see it |
 |---|---|---|
 | `~/.claude/skills/`, `~/.claude/agents/` | 16 skills, 4 subagents | Only you; not in any repo |
-| `~/.claude/CLAUDE.md`, `~/.claude/solo-statusline.mjs` | Personal defaults, the usage status line | Only you |
+| `~/.claude/CLAUDE.md`, `~/.claude/solo-statusline.mjs`, `~/.claude/solo-kit.json` | Personal defaults, the usage status line, the kit version the skills were installed from | Only you |
 | `<repo>/.solo/` | engine, `config.json`, `rules/`, `ledger.json`, `decisions.md`, `inbox.md`, `product.md` (product rules), `architecture.md` (architecture rules and recipes), `requirements/` (the index, one file per feature, `sources/`), `questions.md` (open requirement questions), `architecture-review-*.md` (review reports), `security.md` (the threat model), task state, `history/` (the records: decision log, answered questions, old values of rules, shipped tasks), logs, baselines | Only you (excluded through `.git/info/exclude`) |
 | `<repo>/CLAUDE.local.md` | Your instructions for this project | Only you (Claude Code's standard personal file name, also excluded) |
 | `<repo>/.claude/settings.local.json` | hooks, model, permissions | Only you (Claude Code's standard personal settings file, also excluded) |
@@ -345,4 +346,4 @@ For a project type that is not detected, add a stack by hand, for example:
 
 **Project layer**: delete the repo's `.solo/`, `CLAUDE.local.md`, `.worktreeinclude` (only if it starts with the `solo-ai-team` marker, which means the kit created it), and the `proto.dir` folder (if you used `/proto`). If `.claude/settings.local.json` still holds permission settings of your own, delete only the four hooks that point to `.solo/engine/`; if the kit wrote the whole file, delete it. Finally, delete the `# solo-ai-team` block from `.git/info/exclude`. None of this affects the team's repo.
 
-**Personal layer**: delete the 16 skill folders in `~/.claude/skills/`, the 4 files in `~/.claude/agents/` and `~/.claude/solo-statusline.mjs`, then remove `statusLine` from `~/.claude/settings.json`.
+**Personal layer**: delete the 16 skill folders in `~/.claude/skills/`, the 4 files in `~/.claude/agents/`, `~/.claude/solo-statusline.mjs` and `~/.claude/solo-kit.json`, then remove `statusLine` from `~/.claude/settings.json`.

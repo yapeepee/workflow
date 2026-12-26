@@ -255,6 +255,8 @@ hook 的指令是一小段啟動程式：從 `CLAUDE_PROJECT_DIR`（session 開�
 
 代價是私有檔案沒有版本紀錄。`/learn` 改規則前仍然會先給你看 diff，但改完之後 git 裡查不到歷史。想保留歷史的話，可以在 `.solo/` 裡另外 `git init` 一個只屬於你的 repo；它位在被排除的資料夾裡，不影響團隊的 repo。
 
+兩個位置也代表兩個更新的時機。skills 每台電腦裝一次，engine 每個 repo 裝一次，各自由不同次的安裝更新，所以兩邊可以相差好幾個版本：新的 skill 會呼叫這個 repo 的 engine 還沒有的指令。安裝程式把套件的版本（它所安裝的全部檔案的雜湊）記在 skills 旁邊（`~/.claude/solo-kit.json`）和每個 engine 旁邊（`.solo/engine/kit.json`），而且只在那一層的套件檔案全部是這一版時才寫。SessionStart hook 比對兩邊，不同時指出兩邊的安裝日期，以及一個會同時更新兩邊的指令。在有這份紀錄之前安裝的，沒有東西可比。
+
 ### 7.3 共用 repo 模式
 
 私有安裝保證套件的檔案不進版控，但套件的行為還是可能碰到團隊看得到的東西：`/wrap` 會 commit 和 push、`/sweep` 會 commit、格式化工具可能重排整個檔案、token-guard 會建議在程式碼裡加註解。所以安裝程式會看最近 200 個 commit：只要有不是你（依 `git config user.email` 判斷）的作者，就在 `.solo/config.json` 寫入 `"shared": true`，只有一位同事在寫的專案也算。新電腦還沒設定 `user.email` 時，所有作者都算別人，結果偏向保守。也可以用 `--shared`、`--personal` 直接指定。共用 repo 裡：
@@ -361,7 +363,7 @@ Solo AI Team 是 [agent-harnesses](https://github.com/yapeepee/agent-harnesses) 
 - **phase 迴圈和 `/secure` 還沒在真實任務上量過。** 它們是從一個真實專案的紀錄推出來的（見 §17），效果要看 `/wrap` 的量測紀錄和 `/retro`。
 - **patch guard 是 regex。** 它只抓得到一行就看得出來的補丁：套件自己的清單（suppression、空的 catch、workaround 註解），以及專案架構規則宣告的 pattern。沒有規則描述的 special case、flag 參數、幾乎照抄的函式沒有這種標記，只能靠 fit check（§19）和 review。
 - **小 phase 不會經過 code review。** 改動低於 `review.minLines`、也沒碰到高風險路徑的 phase，不經 code review 就直接 commit；`/wrap` 只審還沒 commit 的改動，所以一個由很多小 phase 組成的任務，可能完全沒經過新 context 的 review；`/phase` 和 `/wrap` 的架構比對，是寫程式的同一個 session 在審自己。regex 抓不到的語意補丁，正是要靠這種 review 才抓得到。把門檻改成「上次 review 之後累計的行數」、而不是每個 phase 各算，可以補上這個缺口；目前還沒做。
-- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過，2026-10-23 加入相關測試後的 102 項在 macOS（Node 26）上通過，2026-10-27 加入 Angular 逐專案 typecheck 後的 103 項，以及同一天加入需求這一層（§20）後的 115 項也通過，2026-11-03 加入紀錄這一層（§21）後的 132 項也通過，2026-11-09 加入 Nx workspace 後的 134 項也通過（Node 24），2026-12-26 加入 `/ship` 改名、PowerShell 規則和 check guard 後的 149 項在 Windows 11 原生環境通過（Node 22）；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。2026-11-09 也在一個真實的 Nx workspace（Angular 21）上跑過安裝程式和檢查，但不是一整個任務。macOS 只跑過 selftest，以及 Stop 階段相關測試的人工檢查。
+- **驗證範圍。** selftest 建置時在 Linux 通過（當時 67 項），2026-09-29 全部 82 項在 Windows 11 原生環境和 Linux 上通過，2026-10-02 加入 patch guard 後的 89 項在 Windows 11 原生環境通過，2026-10-23 加入相關測試後的 102 項在 macOS（Node 26）上通過，2026-10-27 加入 Angular 逐專案 typecheck 後的 103 項，以及同一天加入需求這一層（§20）後的 115 項也通過，2026-11-03 加入紀錄這一層（§21）後的 132 項也通過，2026-11-09 加入 Nx workspace 後的 134 項也通過（Node 24），2026-12-26 加入 `/ship` 改名、PowerShell 規則、check guard 和套件版本紀錄後的 152 項在 Windows 11 原生環境通過（Node 22）；每次 push 由 CI 在 Ubuntu 與 Windows × Node 18/22 跑全部項目。另外在一個真實的 TypeScript 專案（eslint、tsc、vitest、Prettier）和一個 Angular 22 專案（§15）跑過完整流程。2026-11-09 也在一個真實的 Nx workspace（Angular 21）上跑過安裝程式和檢查，但不是一整個任務。macOS 只跑過 selftest，以及 Stop 階段相關測試的人工檢查。
 - **能省多少額度，目前沒有量化數據。** 請用 `/usage` 的 attribution 和 statusline 自己量。
 - **Claude Code 變化很快。** 套件用到的功能多在 v2.1.2xx 之後才有，安裝前先 `claude update`。它也會佔用名稱：2.1.333 加入了自己的 `/ship`（commit、push、開 pull request），在這個指令可用的地方不再載入同名的個人 skill。changelog 沒有這一條，規則寫在文件的 skills 頁面。套件的 `/ship` 因此改名為 `/wrap`（2026-12），kit 的 skill 用到 Claude Code 保留的名稱時，selftest 現在會失敗。
 - **Anthropic 公布的數字**（80% 的合併程式碼、每人 8 倍的合併量、200% 的產出成長）多數是自我報告，而且以行數計算。這個架構不追求這些數字，也不用程式碼行數當指標。

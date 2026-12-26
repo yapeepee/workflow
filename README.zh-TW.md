@@ -5,7 +5,7 @@
 > 一人團隊的 Claude Code 工作流，一個 Max 5x 方案就用得起。
 > **模型負責做，工具負責判定做對了沒，你負責決定做什麼、以及要不要收下成果。**
 
-**TL;DR (EN).** A Claude Code setup (16 skills, 4 subagents, 4 hooks, a status line, a zero-dependency Node engine) that replaces "Claude says it's done" with "the checks say it's done", keeps the big picture in the main session (every session loads the project's product rules and architecture recipes), works through a task one phase at a time, makes every patch a decision on the record, reviews security as a whole against the project's own threat model, and installs privately so it works inside a repo your whole team pulls without showing up in git. Its selftest (149 checks) runs in CI on Ubuntu and Windows; the README says what is verified and what is not.
+**TL;DR (EN).** A Claude Code setup (16 skills, 4 subagents, 4 hooks, a status line, a zero-dependency Node engine) that replaces "Claude says it's done" with "the checks say it's done", keeps the big picture in the main session (every session loads the project's product rules and architecture recipes), works through a task one phase at a time, makes every patch a decision on the record, reviews security as a whole against the project's own threat model, and installs privately so it works inside a repo your whole team pulls without showing up in git. Its selftest (152 checks) runs in CI on Ubuntu and Windows; the README says what is verified and what is not.
 
 [![selftest](https://github.com/yapeepee/workflow/actions/workflows/selftest.yml/badge.svg)](https://github.com/yapeepee/workflow/actions/workflows/selftest.yml)
 
@@ -31,6 +31,7 @@
 | `/clear` 或新 session 忘了做到哪裡 | 每次 session 開始都重新注入任務卡、目前的 phase 和進度 | `hook-session-start.mjs` |
 | 同樣的錯誤一再出現 | ledger 按「同一個錯誤」（pattern）計數；第三次出現印出 ESCALATE：改成 lint rule、測試或 check step，再刪掉文字規則 | `ledger.mjs`、`/learn` |
 | AI 工具滲進團隊 repo：`git status` 多了檔案、整檔被重排、被 commit | 透過 `.git/info/exclude` 私有安裝；共用 repo 裡不寫 git、格式化只留在你的改動附近、程式碼裡不留套件註解 | `install.mjs`、`hook-after-edit.mjs` |
+| 電腦上的 skills 和某個 repo 的 engine 來自不同版本的套件，新的 skill 呼叫了舊 engine 沒有的指令 | 安裝程式把套件版本記在 skills 旁邊和每個 repo 的 engine 旁邊；兩邊不同時，session 開始時會指出，附上兩邊的安裝日期和一個會同時更新兩邊的指令 | `install.mjs`、`hook-session-start.mjs` |
 | `node_modules` 壞掉，Claude 卻去「修」程式碼或改寫 lockfile | 這類失敗標成 `ENV`，連同還原指令交給你，而且永遠不記進 baseline | `check.mjs` |
 | 會改檔案的檢查（`eslint --fix`）悄悄改了程式碼 | 安裝程式拿掉 `--fix`/`--write`/`-u`；runner 在每一步前後比對被追蹤的檔案，改到檔案的那一步以 `CHANGED FILES` 判定失敗 | `install.mjs`、`check.mjs` |
 | 寫死的顏色和 px 繞過設計系統 | 選用的 token guard，只回報你改到的行 | `token-guard.mjs` |
@@ -42,7 +43,7 @@
 ```bash
 git clone https://github.com/yapeepee/workflow.git solo-ai-team   # 放在任何專案 repo 以外的地方
 cd solo-ai-team
-node selftest.mjs                          # 149/149 passed
+node selftest.mjs                          # 152/152 passed
 node install.mjs --user-only               # 每台電腦一次：skills、子代理、狀態列 → ~/.claude
 node install.mjs "<repo 根目錄>" --dry-run   # 預覽：列出會建立的每個檔案
 node install.mjs "<repo 根目錄>"             # 每個 repo 一次；最後一行是 "git status: unchanged"
@@ -100,7 +101,7 @@ L  跨模組，超過一天        /spec 先把它拆成幾個 M 任務
 | UserPromptSubmit | 每個 prompt | prompt 談到哪個功能（出現它的關鍵字，或它引用的卡號），就點出那個功能的需求檔，從不把規則本身塞進來；提到還沒有快照的卡號時提醒你 `/intake`；其他時候不出聲。也記下回合開始時檢查本身的狀態（config、baseline、engine），供 check guard 比對 |
 | PostToolUse | 每次編輯後 | repo 有 Prettier 設定時格式化該檔案（共用 repo 只保留改動附近的格式化）；選用的 token guard。編輯需求檔時改成檢查：索引和檔案一致、編號不重複、狀態正確、已回答的問題有處理 |
 | Stop | Claude 結束一個有編輯、或改動了檢查本身的回合時 | 對改過的檔案跑快速檢查、test guard 和 patch guard；對套件的 config、baseline 和 engine 跑 check guard；只帶錯誤行擋下，最多 3 輪；PASS 訊息會顯示每一步花了幾秒；改程式碼修不好的問題（依賴壞掉、會改檔案的檢查）改成交給你 |
-| SessionStart | 啟動、resume、`/clear`、compact | 重新注入目前的任務卡（含 Change log）、目前的 phase 和進度；備份你的私有檔案，團隊開始追蹤它們時發出警告 |
+| SessionStart | 啟動、resume、`/clear`、compact | 重新注入目前的任務卡（含 Change log）、目前的 phase 和進度；備份你的私有檔案，團隊開始追蹤它們時發出警告；`~/.claude` 裡的 skills 和這個 repo 的 engine 來自不同版本的套件時指出 |
 | 狀態列 | 一直顯示 | `Opus · ctx 34% · 5h 23% (resets 14:00) · 7d 41% · main* · task:login-form` |
 
 ## 預設私有
@@ -114,7 +115,7 @@ skills 和子代理放在 `~/.claude`，從來不在 repo 裡。專案裡的檔�
 ```
 solo-ai-team/
 ├─ install.mjs          安裝程式：不刪除任何東西、不修改被追蹤的檔案、不執行會寫入的 git 指令
-├─ selftest.mjs         在丟棄式 git repo 裡跑 149 項檢查：engine、私有安裝、共用 repo 模式
+├─ selftest.mjs         在丟棄式 git repo 裡跑 152 項檢查：engine、私有安裝、共用 repo 模式
 ├─ kit/
 │  ├─ engine/           hooks、check runner、test guard、patch guard、check guard、token guard、ledger、snap、狀態列
 │  │                    （Node，零依賴）→ <repo>/.solo/engine/
@@ -146,10 +147,10 @@ solo-ai-team/
 
 ## 已驗證 / 未驗證
 
-**由 `selftest.mjs`（149 項）驗證**：在 Windows 11 原生環境通過，Node 22（2026-12-26；`/ship` 改名、PowerShell 規則和 check guard 之前的 134 項在 macOS 上用 Node 24，2026-11-09；加入 Nx 支援之前的 132 項用 Node 26，2026-11-03；加入紀錄之前的 115 項在 2026-10-27 通過；加入相關測試之前的 89 項在 Windows 11 原生環境通過，2026-10-02；加入 patch guard 之前的 82 項也在 Linux 上通過，2026-09-29），之後每次 push 由 [CI](.github/workflows/selftest.yml) 在 Ubuntu + Windows × Node 18/22 執行。它會建立丟棄式的 git repo（路徑含空白、一個模擬的遠端、兩份 clone），讓 git 使用自己的空設定，並照 Claude Code 呼叫 hook 的方式驅動它們：`node <script>`，JSON 從 stdin 傳入。
+**由 `selftest.mjs`（152 項）驗證**：在 Windows 11 原生環境通過，Node 22（2026-12-26；`/ship` 改名、PowerShell 規則、check guard 和套件版本紀錄之前的 134 項在 macOS 上用 Node 24，2026-11-09；加入 Nx 支援之前的 132 項用 Node 26，2026-11-03；加入紀錄之前的 115 項在 2026-10-27 通過；加入相關測試之前的 89 項在 Windows 11 原生環境通過，2026-10-02；加入 patch guard 之前的 82 項也在 Linux 上通過，2026-09-29），之後每次 push 由 [CI](.github/workflows/selftest.yml) 在 Ubuntu + Windows × Node 18/22 執行。它會建立丟棄式的 git repo（路徑含空白、一個模擬的遠端、兩份 clone），讓 git 使用自己的空設定，並照 Claude Code 呼叫 hook 的方式驅動它們：`node <script>`，JSON 從 stdin 傳入。
 
 - Engine：編輯後格式化；Stop hook 擋下 → 修正 → 通過 → 靜默；3 輪上限；PASS 訊息顯示每一步的秒數；不追蹤子代理的編輯；token guard 只看改動的行，以及共用模式下的行為；test guard（JS/TS、xUnit、pytest；被 skip、被註解、被刪除、被搬移的測試）；patch guard（只看改動的行、擋一次再持續標示、架構規則的 pattern 只在擁有者以外擋、自動產生的程式碼和 `patchGuard.allow` 不擋、CLI 看整個分支、測試檔交給 test guard）；`test-guard --structural`（斷言被改會回報，測試搬到別的檔案不算）；check guard（關掉失敗的步驟、把失敗記成已知、改到 engine 的檔案、在回合中把 config 改壞，各擋一次並列出改動；你看到的那一行會留著這項改動到下一個回合；沒動到檢查的回合不出聲）；`ENV`、`CHANGED FILES`、`SUITE DID NOT RUN`、`disabledSteps`；Stop 階段的相關測試（每個改動檔案旁的 spec，一個 spec 一個 `--include`，路徑相對於 Angular 專案的 sourceRoot；會用到改動專案的 .NET 測試專案，每個各跑一次 `dotnet test`；沒有相關測試，或 build、typecheck 失敗時跳過）；NuGet 來源連不上時標成 `ENV`；錯誤行裡不放 Angular CLI 的 bundle 表格；baseline 在程式碼上下移動後仍然有效；review gate、拆分建議，以及只審一個 phase 的 `--base HEAD`；ledger 只在同一個錯誤重複時才升級；狀態列；SessionStart 注入任務卡、它的 Change log 和目前的 phase；需求（prompt hook 依關鍵字點出檔案、不分大小寫，也依功能引用的卡號點出；提醒你 `/intake` 新卡號，`UTF-8`、`SHA-256` 和帶日期的來源檔名都不當成卡號，其他時候不出聲；檢查會回報重複的編號、缺少的狀態、不存在或已回答的問題，以及索引裡沒有的功能檔；編輯 hook 把這些交回給 Claude）；紀錄（還留在 `questions.md`、或規則還在等就搬走的已回答問題，沒有列出規則或列了不存在規則的已搬移問題，重複的問題編號，留在功能檔裡的 Change log，紀錄裡沒有或被取代後還被引用的決定，編輯 architecture 後跑同一套檢查；`archive` 搬走規則已到位的已出貨任務、擋下其他任務並說明原因、跳過進行中和沒出貨的任務；prompt hook 找得到只在功能舊值旁被引用的卡號）；hook 啟動程式從子資料夾找到套件，以及在沒裝套件的地方什麼都不做；經由 junction 或 symlink 開啟的 repo。
-- 安裝程式：`git status` 不變、`.gitignore` 沒動、`git add -A` 不會加入任何檔案；每個 skill 和 agent 都裝好並帶有套件標記；隊友 commit 自己的 Claude 設定；重新安裝保留你自己的 hook，移除舊版套件寫死的模型、保留你自己選的模型；建立 `product.md`、`architecture.md` 和需求索引並由 `CLAUDE.local.md` 匯入，建立 `questions.md` 且重新安裝時保留，接上 prompt hook 且重新安裝時替換，舊版的 `CLAUDE.local.md` 只補上匯入、新版 Workflow（需求寫在檔案裡、紀錄放在 `.solo/history/`、需求變更分流和 fit check）另存成建議檔；建立 `.solo/history/` 並把它的檔案複製進 worktree，舊版安裝則用它的決定建立一次決策紀錄、原地更新套件自己寫在 `decisions.md`、`questions.md` 和需求索引裡的那幾行而保留你的內容、提示還有多少紀錄要搬，第二次執行不再改動任何東西；改名的 `/ship`（套件自己的舊 skill 在 `--force` 時移除、沒有 `--force` 時在說明裡指出，你自己的 `/ship` 不動，`CLAUDE.local.md` 和需求索引裡套件寫的那幾行改成 `/wrap`，你自己的行保留並在說明裡計數）；每條 Bash 權限規則都有對應的 PowerShell 規則，舊安裝下次執行時補上、你自己的規則不動；`check.mjs --update-baseline` 在兩種工具都列入 ask 規則；團隊開始追蹤 `CLAUDE.local.md` 時備份並警告；repo 追蹤了個人路徑時拒絕安裝；共用與個人模式的判斷；拿掉 `--fix`；替 Angular（unit-test builder 和 Karma）與 .NET 加上 Stop 階段的相關測試，測試專案用到 Testcontainers 時 .NET 不加；Angular 的 typecheck 用每個專案 build 時的 tsconfig（專案放在 `projects/` 底下時；library 用預設 configuration 的那一個）；Nx workspace（讀每個 `project.json`，相關的 spec 和 full 階段的測試改用 `nx` 執行，裝的是 `angular-eslint` 套件時也 lint template，test builder 不接受 `--include` 時〔例如 `@nx/jest`〕不加 Stop 階段的 spec、改成提示）；依賴健康檢查；`--shared --reconfigure`；經由 junction 或 symlink 安裝。
+- 安裝程式：`git status` 不變、`.gitignore` 沒動、`git add -A` 不會加入任何檔案；每個 skill 和 agent 都裝好並帶有套件標記；隊友 commit 自己的 Claude 設定；重新安裝保留你自己的 hook，移除舊版套件寫死的模型、保留你自己選的模型；建立 `product.md`、`architecture.md` 和需求索引並由 `CLAUDE.local.md` 匯入，建立 `questions.md` 且重新安裝時保留，接上 prompt hook 且重新安裝時替換，舊版的 `CLAUDE.local.md` 只補上匯入、新版 Workflow（需求寫在檔案裡、紀錄放在 `.solo/history/`、需求變更分流和 fit check）另存成建議檔；建立 `.solo/history/` 並把它的檔案複製進 worktree，舊版安裝則用它的決定建立一次決策紀錄、原地更新套件自己寫在 `decisions.md`、`questions.md` 和需求索引裡的那幾行而保留你的內容、提示還有多少紀錄要搬，第二次執行不再改動任何東西；改名的 `/ship`（套件自己的舊 skill 在 `--force` 時移除、沒有 `--force` 時在說明裡指出，你自己的 `/ship` 不動，`CLAUDE.local.md` 和需求索引裡套件寫的那幾行改成 `/wrap`，你自己的行保留並在說明裡計數）；每條 Bash 權限規則都有對應的 PowerShell 規則，舊安裝下次執行時補上、你自己的規則不動；`check.mjs --update-baseline` 在兩種工具都列入 ask 規則；套件版本記在 skills 和 engine 旁邊，兩邊不同時 session 開始會指出、附上兩邊的日期和修正的指令，沒有 `--force` 的執行會讓較舊的 engine 維持它原本的版本標記；團隊開始追蹤 `CLAUDE.local.md` 時備份並警告；repo 追蹤了個人路徑時拒絕安裝；共用與個人模式的判斷；拿掉 `--fix`；替 Angular（unit-test builder 和 Karma）與 .NET 加上 Stop 階段的相關測試，測試專案用到 Testcontainers 時 .NET 不加；Angular 的 typecheck 用每個專案 build 時的 tsconfig（專案放在 `projects/` 底下時；library 用預設 configuration 的那一個）；Nx workspace（讀每個 `project.json`，相關的 spec 和 full 階段的測試改用 `nx` 執行，裝的是 `angular-eslint` 套件時也 lint template，test builder 不接受 `--include` 時〔例如 `@nx/jest`〕不加 Stop 階段的 spec、改成提示）；依賴健康檢查；`--shared --reconfigure`；經由 junction 或 symlink 安裝。
 
 **人工檢查過、不在 CI 裡（2026-09）**：在 Linux VM 裡的一個真實 Angular 22 專案（[ARCHITECTURE §15](docs/ARCHITECTURE.zh-TW.md)）；一個有 eslint、tsc、vitest 和 Prettier 的 TypeScript 專案；共用 repo 的格式化還原，用真的 Prettier 3；git 2.43 在 pull 時覆蓋被排除的檔案；8.3 短檔名：把 fixture 放在短檔名路徑下跑完整個 selftest；`/phase` 和 `/wrap` 交給內建 `/code-review` 的目標（Claude Code 2.1.284，在丟棄式 repo 裡）：不給目標時，review 審到了還沒 push 的 commit，給了目標就只審還沒 commit 的修改和新檔案。2026-10-23 另外檢查了 Stop 階段的相關測試：在一個新建的 Angular 21 專案（Vitest 的 unit-test builder）裡，改 `app.ts` 或 `app.html` 都只跑 `app.spec.ts`，另一個故意失敗的 spec 要到 full 階段才出現；在 macOS 上，一個應用程式放在 `projects/` 底下的 Angular 22 workspace：`ng test --include` 的路徑從專案的 `sourceRoot` 算起（從專案 root 算的路徑會得到 "No tests found"），裝好的 Stop 階段只跑了 `app.spec.ts`；還有一個用 `dotnet new` 和 `dotnet add reference` 建立的 .NET 10 solution（ProjectReference 用反斜線）：改函式庫時只對會用到它的那個測試專案跑 `dotnet test`，失敗的斷言連同預期值、實際值和檔案行號都會交給 Claude，編譯錯誤時則跳過測試。2026-10-27 在同一個 Angular 22 workspace 加了一個放在 `projects/` 底下的 library：app 或 library 裡的型別錯誤都會讓 Stop 階段的 typecheck FAIL；修正之前，ngc 跑的是根目錄只放 references 的 `tsconfig.json`，app 裡的型別錯誤也會通過。同一天也檢查了需求這一層：用 Claude Code 2.1.311 在丟棄式 repo 裡跑 `claude -p`。問存款單每頁印幾筆，Claude 讀了 prompt hook 點出的檔案，回答規則的 25 筆（還沒實作），而不是程式裡的 36；對話中順口說出的需求，在改任何程式之前就變成一條帶待確認問題的規則；提到沒有快照的卡號，Claude 就跑了 `/intake`；對貼上的卡片跑 `/intake`，會存下原文、新增兩條規則和一個關鍵字，並在沒變的規則上補上卡號。2026-11-09 在 macOS 上檢查了一個真實的 Nx workspace（Angular 21、一個 app、用 unit-test builder 跑 Vitest、沒有 `angular.json`）：修改之前，安裝程式只找到 lint，還回報找不到測試工具；修改之後，它找到 typecheck 和相關的 spec，Stop 階段拿到一個頁面和它的 template 時只跑旁邊那個 spec，故意的型別錯誤讓 ngc 失敗，full 階段全部通過；什麼都沒改再跑一次 full，測試結果直接取自 Nx 的快取。2026-12-26，在 Windows 11 上用 Claude Code 2.1.358，於丟棄式 repo 的 headless session 裡：為 Bash 寫的 deny 規則擋不住同一個指令經由 PowerShell 工具執行，同一條規則改寫給 PowerShell 就擋住了；同一個指令同時符合 ask 和 allow 規則時，ask 優先；deny 裡的 `Read(**/.env)` 也擋下 `Get-Content .env`；回合中經由 PowerShell 工具在 `.solo/config.json` 關掉一個步驟時，check guard 擋下這次結束並列出改動，下一次結束時顯示在 Stop 的通知裡。
 
