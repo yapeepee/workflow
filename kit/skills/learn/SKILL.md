@@ -25,7 +25,7 @@ Look back over this session: my corrections, failed checks, review findings, ret
    - `CLAUDE.local.md` → Gotchas, one line — applies across the repo
    - `.solo/rules/<topic>.md` (imported by `CLAUDE.local.md`) — framework or area rules
    - `.solo/architecture.md` — a rule (A…) or a recipe for one kind of change, with its reference file; an architecture change, so show it to me first
-   - a skill's instructions — applies to one workflow (spec, ship, …)
+   - a skill's instructions — applies to one workflow (spec, wrap, …)
    - a mechanical check — the ledger printed ESCALATE, or a linter/test/check step can catch the pattern.
      Write the concrete change (lint rule config, a test, a `stop`/`full` step in `.solo/config.json`, a `patchGuard.patterns` entry when the mistake shows on one line (format in `/architecture`), or a hook). Once it is in place, run `node .solo/engine/ledger.mjs enforce <pattern> "<how>"` and delete the prose rule it replaces.
      Shared repo (`"shared": true` in `.solo/config.json`): enforcement stays private — a `stop`/`full` step, a `patchGuard.patterns` entry or a small script under `.solo/checks/`. A change to the team's lint config, CI or tests is only a suggestion I can take to the team; do not write it.

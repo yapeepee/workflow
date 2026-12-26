@@ -29,7 +29,7 @@ Turn the request into a task card whose acceptance criteria a machine can check.
    ```
    # <title>
    Size: S | M | L   (S: one area, under ~1h · M: a few files or modules · L: cross-cutting or over a day → split)
-   Started: <yyyy-mm-dd hh:mm — check the clock; /ship measures from here>
+   Started: <yyyy-mm-dd hh:mm — check the clock; /wrap measures from here>
    Why: <one sentence — who benefits and how>
    Scope:
    - ...
@@ -55,7 +55,7 @@ Turn the request into a task card whose acceptance criteria a machine can check.
 6. M or L: ask me to approve the card with AskUserQuestion (approve · change something), and revise it until I approve. S: show the card and continue unless a question is still open.
 7. Write the slug to `.solo/ACTIVE` (the slug only, one line). If the task came from `.solo/inbox.md`, delete that line there.
 8. Reply with the card and the next step:
-   - S → implement now; `/check` before calling it done, then `/ship`.
+   - S → implement now; `/check` before calling it done, then `/wrap`.
    - M → run `/clear` first (the new session loads this card automatically), then `/effort max` for the planning session (plan mode is not a skill, so it plans at the session's level, and max can only be set per session; `/phase` drops back to medium on its own), then plan mode (Shift+Tab). The plan is a short list of phases, at most ~150 lines in total:
      ```
      ## Phase <n> — <goal> · status: todo
@@ -65,5 +65,5 @@ Turn the request into a task card whose acceptance criteria a machine can check.
      Pattern: <recipe> — follow `<reference file>`
      Verify: <the command that proves this phase works>
      ```
-     Each phase must be small enough to review on its own (well under `review.splitLines` changed lines in `.solo/config.json`). A structural phase covers no AC; its Verify is `node .solo/engine/check.mjs --stage full` and `node .solo/engine/test-guard.mjs --structural`. After I approve, save the plan to `.solo/tasks/<slug>/plan.md`, run `/phase` once per phase, and `/ship` after the last one.
+     Each phase must be small enough to review on its own (well under `review.splitLines` changed lines in `.solo/config.json`). A structural phase covers no AC; its Verify is `node .solo/engine/check.mjs --stage full` and `node .solo/engine/test-guard.mjs --structural`. After I approve, save the plan to `.solo/tasks/<slug>/plan.md`, run `/phase` once per phase, and `/wrap` after the last one.
    - L → propose a split into M tasks. Do not start.

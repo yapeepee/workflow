@@ -229,7 +229,7 @@ export function archiveTask(root, slug) {
   return { moved: true, reasons };
 }
 
-// Shipped means ship.md has the Metrics line /ship writes (`… · shipped 2026-10-28 · …`): in a shared repo /phase writes
+// Shipped means ship.md has the Metrics line /wrap writes (`… · shipped 2026-10-28 · …`): in a shared repo /phase writes
 // ship.md long before that, with only the commits of the phases done so far.
 const SHIPPED = /\bshipped\s+\d{4}-\d{2}-\d{2}/i;
 const shipped = (root, slug) => SHIPPED.test(readText(path.join(tasksDir(root), slug, 'ship.md')) || '');

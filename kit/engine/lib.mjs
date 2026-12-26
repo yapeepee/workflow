@@ -8,14 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 export const DEFAULTS = {
   // shared: true in a repo other people commit to. Then nothing the kit does may reach the team:
-  // /ship and /sweep leave git alone, the formatter never reformats lines you did not touch,
+  // /wrap and /sweep leave git alone, the formatter never reformats lines you did not touch,
   // and the token guard never asks for marker comments in the code.
   shared: false,
   stacks: [],
   limits: { outputLines: 30, stopRetries: 3, formatTimeoutSec: 20, stopTimeoutSec: 180, fullTimeoutSec: 900 },
   review: {
     minLines: 300,
-    splitLines: 400, // /ship suggests splitting into several PRs above this many changed lines (small batches)
+    splitLines: 400, // /wrap suggests splitting into several PRs above this many changed lines (small batches)
     alwaysPaths: ['**/auth/**', '**/security/**', '**/migrations/**', '**/*.sql', '**/payment*/**', '.github/workflows/**'],
     ignore: ['**/package-lock.json', '**/pnpm-lock.yaml', '**/yarn.lock', '**/*.min.*', '**/*.snap', '**/*.svg'],
   },

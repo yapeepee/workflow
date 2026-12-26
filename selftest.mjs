@@ -248,7 +248,7 @@ try {
   r = hook('hook-stop.mjs', { session_id: sidP, cwd: repo });
   j = r.out ? JSON.parse(r.out) : {};
   check('…then lets it through and keeps flagging it to you', !j.decision && /PASS/.test(j.systemMessage || '') && /patches added.*legacy-patch\.ts/.test(j.systemMessage || ''), r.out || r.err);
-  // the CLI looks at the whole branch, as /ship does; test files are the test guard's job
+  // the CLI looks at the whole branch, as /wrap does; test files are the test guard's job
   const trunk = git('rev-parse', '--abbrev-ref', 'HEAD');
   git('switch', '-q', '-c', 'patches');
   write('app/src/branch-patch.ts', 'export const c = (globalThis as any).c;\n');
@@ -504,7 +504,7 @@ try {
   for (const f of [decisionsFile, decisionLog, archFile]) fs.rmSync(f);
   // archive: a finished task moves to .solo/history/tasks/ only when its rules are in place
   fs.writeFileSync(depositFile, depositKeep.replace('· SHOP-52 · todo\n', '· SHOP-52 · todo (ds-todo)\n'));
-  // a shipped task's ship.md has the Metrics line /ship writes; in a shared repo /phase writes ship.md before that
+  // a shipped task's ship.md has the Metrics line /wrap writes; in a shared repo /phase writes ship.md before that
   const task = (slug, spec, shipped = true) => {
     write(`.solo/tasks/${slug}/spec.md`, spec);
     write(`.solo/tasks/${slug}/ship.md`, shipped ? 'Metrics: Started 2026-10-27 · shipped 2026-10-28 · 1 phases\n' : '## Commits\n- feat(build): phase 1, commit pending\n');
@@ -758,7 +758,7 @@ try {
   check('git add -A would not stage any kit file', g(mine, 'add', '-A', '--dry-run') === '');
   const mineCfg = JSON.parse(fs.readFileSync(path.join(mine, '.solo', 'config.json'), 'utf8'));
   const mineLocal = fs.readFileSync(path.join(mine, 'CLAUDE.local.md'), 'utf8');
-  check('two authors → shared mode: /ship manual, shared-repo rule in CLAUDE.local.md', mineCfg.shared === true && mineCfg.ship.mode === 'manual' && /This is a shared repo/.test(mineLocal) && /Mode: shared repo/.test(inst.stdout), JSON.stringify({ shared: mineCfg.shared, ship: mineCfg.ship }));
+  check('two authors → shared mode: /wrap manual, shared-repo rule in CLAUDE.local.md', mineCfg.shared === true && mineCfg.ship.mode === 'manual' && /This is a shared repo/.test(mineLocal) && /Mode: shared repo/.test(inst.stdout), JSON.stringify({ shared: mineCfg.shared, ship: mineCfg.ship }));
   const wtNow = fs.readFileSync(path.join(mine, '.worktreeinclude'), 'utf8');
   check(
     'product.md and architecture.md start as stubs, imported by CLAUDE.local.md and copied into worktrees',
@@ -858,6 +858,56 @@ try {
   const rerun = spawnSync(process.execPath, [INSTALL, mine, '--force'], { encoding: 'utf8', env });
   check('a second run adds no duplicate imports', rerun.status === 0 && fs.readFileSync(localFile, 'utf8') === upgraded, rerun.stdout.slice(-400));
   check('a second run leaves the records and the updated lines as they were', records().join('\0') === [mineDecisions, mineQuestions, mineIndex, mineLog].join('\0'), rerun.stdout.slice(-400));
+  // ---------- /ship became /wrap: Claude Code 2.1.333 has a /ship of its own and no longer loads a personal skill of that name ----------
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+  const skillNames = fs.readdirSync(path.join(KIT, 'skills'));
+  const nameOf = (s) => (fs.readFileSync(path.join(KIT, 'skills', s, 'SKILL.md'), 'utf8').match(/^name:\s*(\S+)\s*$/m) || [])[1];
+  const RESERVED = ['ship', 'ship-local', 'steward', 'synced', 'anthropic-skills'];
+  check(
+    'every kit skill is named after its folder, and none uses a name Claude Code keeps for itself',
+    skillNames.every((s) => nameOf(s) === s && !RESERVED.includes(s)),
+    skillNames.filter((s) => nameOf(s) !== s || RESERVED.includes(s)).join(', '),
+  );
+  const nameOfInstalled = (file) => (fs.readFileSync(file, 'utf8').match(/^name:\s*(\S+)\s*$/m) || [])[1];
+  const shipCommand = /(?<![\w>*}.])\/ship(?!\.md|[\w-])/; // the command, not tasks/<slug>/ship.md
+  const saysShip = ['skills', 'templates', 'agents', 'engine'].flatMap((d) => walk(path.join(KIT, d))).filter((f) => shipCommand.test(fs.readFileSync(f, 'utf8')));
+  check('nothing the kit installs sends you to /ship, which would run Claude Code\'s command (commit, push, pull request)', saysShip.length === 0, saysShip.join(', '));
+  // an install from before the rename: the kit's own /ship skill in ~/.claude, and its lines in the project's files
+  const oldShip = path.join(fakeHome, '.claude', 'skills', 'ship', 'SKILL.md');
+  const newWrap = path.join(fakeHome, '.claude', 'skills', 'wrap', 'SKILL.md');
+  fs.mkdirSync(path.dirname(oldShip), { recursive: true });
+  fs.writeFileSync(oldShip, fs.readFileSync(newWrap, 'utf8').replace(/^name: wrap$/m, 'name: ship'));
+  const asBefore = (text) => text.replace(/\/wrap(?![\w-])/g, '/ship');
+  const indexNow = fs.readFileSync(indexFile, 'utf8');
+  fs.writeFileSync(localFile, `${asBefore(mineLocal)}- my own note: after /ship, tell the team\n`);
+  fs.writeFileSync(indexFile, asBefore(indexNow));
+  const kept = spawnSync(process.execPath, [INSTALL, mine], { encoding: 'utf8', env });
+  const keptLocal = fs.readFileSync(localFile, 'utf8');
+  check(
+    "an install from before /ship was renamed: the kit's own lines in CLAUDE.local.md and the index now say /wrap, and a line of yours keeps /ship and is named in the notes",
+    kept.status === 0 &&
+      keptLocal === `${mineLocal}- my own note: after /ship, tell the team\n` &&
+      fs.readFileSync(indexFile, 'utf8') === indexNow &&
+      /CLAUDE\.local\.md still says \/ship in 1 line\(s\) the kit did not write/.test(kept.stdout) &&
+      g(mine, 'status', '--porcelain') === '',
+    kept.stdout.slice(-900),
+  );
+  check(
+    "without --force the kit's old /ship skill stays, and the notes say why it was renamed and how to remove it",
+    fs.existsSync(oldShip) && /The kit's \/ship is now \/wrap/.test(kept.stdout) && /skills\/ship is the kit's old copy; remove it with: node install\.mjs --user-only --force/.test(kept.stdout),
+    kept.stdout.slice(-900),
+  );
+  const forced = spawnSync(process.execPath, [INSTALL, mine, '--force'], { encoding: 'utf8', env });
+  check(
+    "with --force the kit's old /ship skill is removed with its folder, and /wrap is in place",
+    forced.status === 0 && !fs.existsSync(path.dirname(oldShip)) && nameOfInstalled(newWrap) === 'wrap' && /remove\s+.*skills.ship.SKILL\.md/.test(forced.stdout),
+    forced.stdout.slice(0, 600),
+  );
+  fs.mkdirSync(path.dirname(oldShip), { recursive: true });
+  fs.writeFileSync(oldShip, '---\nname: ship\n---\nmy own way to ship\n');
+  const yours = spawnSync(process.execPath, [INSTALL, mine, '--force'], { encoding: 'utf8', env });
+  check('a /ship skill of your own is not the kit\'s to remove', yours.status === 0 && fs.readFileSync(oldShip, 'utf8').includes('my own way to ship'), yours.stdout.slice(0, 600));
+  fs.rmSync(path.dirname(oldShip), { recursive: true });
   fs.writeFileSync(localFile, mineLocal); // back to the fresh install for the tests below
   fs.mkdirSync(path.join(mine, mineCfg.proto.dir, 'idea', 'v1'), { recursive: true });
   fs.writeFileSync(path.join(mine, mineCfg.proto.dir, 'idea', 'v1', 'a.ts'), 'export const p = 1;\n');
@@ -954,7 +1004,7 @@ try {
   const ownCfg = () => JSON.parse(fs.readFileSync(path.join(own, '.solo', 'config.json'), 'utf8'));
   const ownLocal = () => fs.readFileSync(path.join(own, 'CLAUDE.local.md'), 'utf8');
   check(
-    'one author → personal mode: /ship pr, commit rule without the shared-repo rule',
+    'one author → personal mode: /wrap pr, commit rule without the shared-repo rule',
     ownInst.status === 0 && ownCfg().shared === false && ownCfg().ship.mode === 'pr' && /Never commit or push/.test(ownLocal()) && !/This is a shared repo/.test(ownLocal()),
     ownInst.stderr || JSON.stringify(ownCfg()),
   );

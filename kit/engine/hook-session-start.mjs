@@ -82,7 +82,7 @@ function currentPhase(file) {
   // a plan written before phases had a status would look entirely unfinished: say nothing rather than guess
   if (!phases.some((p) => /status:/i.test(heading(p)))) return null;
   const i = phases.findIndex((p) => !/status:\s*done/i.test(heading(p)));
-  if (i < 0) return `--- plan.md: all ${phases.length} phases done → /ship ---`;
+  if (i < 0) return `--- plan.md: all ${phases.length} phases done → /wrap ---`;
   return `--- plan.md: current phase (${i + 1} of ${phases.length}) ---\n${phases[i].trimEnd().split(/\r?\n/).slice(0, 20).join('\n')}`;
 }
 
@@ -104,7 +104,7 @@ if (!hasPlan && /^Size:\s*M\b/m.test(spec)) {
     'Covers: <AC ids>',
     'Pattern: <recipe from .solo/architecture.md> — follow `<reference file>`',
     'Verify: <the command that proves this phase works>',
-    '--- then /phase once per phase, and /ship after the last one ---',
+    '--- then /phase once per phase, and /wrap after the last one ---',
   );
 }
 if (progress) lines.push('--- progress.md (continue from "Next") ---', progress);

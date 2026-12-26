@@ -16,7 +16,7 @@ TODO: one or two sentences — what the product does and for whom.
 {{MAP}}
 - `.solo/product.md` — who it is for, core flows, product rules (P…); `/product` maintains it. Imported above.
 - `.solo/architecture.md` — rules (A…), the recipe and reference file for each kind of change, known deviations; `/architecture` maintains it. Imported above.
-- `.solo/requirements/` — the business rules of each feature (id · source · status), the sources they came from, and the index imported above; `/intake` records a source, `/spec` and `/ship` keep the rules current.
+- `.solo/requirements/` — the business rules of each feature (id · source · status), the sources they came from, and the index imported above; `/intake` records a source, `/spec` and `/wrap` keep the rules current.
 - `.solo/questions.md` — open requirement questions (Q…), with the provisional behavior and who to ask.
 - `.solo/decisions.md` — the architectural decisions in effect; read before changing architecture.
 - `.solo/inbox.md` — noticed-but-not-done work; add to it, don't act on it mid-task.
@@ -28,7 +28,7 @@ TODO: one or two sentences — what the product does and for whom.
 - Read the code you need yourself: this session holds the big picture. Delegate only exhaustive searches (every usage, every occurrence) to the `scout` subagent; it returns locations and the searches it ran, not conclusions. Read the key lines yourself before deciding, and confirm counts or "nothing else uses X" with your own grep. For a side task that needs what this conversation already knows, use a fork (the `fork` subagent type, which inherits this conversation) instead of a fresh subagent; if forking is not available, ask me to run `/subtask <task>`.
 - Follow `.solo/architecture.md`: use the recipe and reference file for the kind of change you are making. A new pattern, a new dependency or a new dependency direction needs my approval first; record it in `.solo/decisions.md`, and in `.solo/architecture.md` when it becomes the way to do that kind of change.
 - Requirements live in files, not in the conversation. When I state, change or confirm a requirement or business rule, or a source arrives (a Jira card, a document, a photo, a call), write it into its feature file under `.solo/requirements/` (or `.solo/questions.md` while it is uncertain) before acting on it; a whole source goes through `/intake`. Before answering, planning or changing anything about a feature, read its file.
-- Current files say what holds now; `.solo/history/` keeps what used to. Nothing moves there before what still holds is written into a current file: an answer into the rules it affects, a changed decision into `.solo/decisions.md`, a task's rules into their feature files (`/ship` archives the task through a check). Read the history when I ask about the past, or when the current files leave a question open: search it before you say you do not know.
+- Current files say what holds now; `.solo/history/` keeps what used to. Nothing moves there before what still holds is written into a current file: an answer into the rules it affects, a changed decision into `.solo/decisions.md`, a task's rules into their feature files (`/wrap` archives the task through a check). Read the history when I ask about the past, or when the current files leave a question open: search it before you say you do not know.
 - Requirement changes during the work: classify before acting.
   1. Inside the current phase and no acceptance line changes → do it, and add one line to the spec's Change log marked `in scope`.
   2. Changes the scope or an acceptance line → add a line to the spec's Change log, update those acceptance lines and their tests first, and re-plan only the phases not started. Finish and commit the current phase first, unless the change makes it moot.
@@ -43,7 +43,7 @@ TODO: one or two sentences — what the product does and for whom.
 - Keep diffs focused on the task. When you notice an unrelated problem, or follow-up work longer than ~2 minutes, append one line to `.solo/inbox.md` instead of doing it. A structural change the fit check calls for is part of the task, not inbox material.
 - Keep structural changes (rename, move, extract, formatting) apart from behavior changes; when both are needed, do the structural one first so it can be committed separately.
 - Ask before adding a dependency, changing a public API or the database schema, or removing user-facing behavior.
-- Never commit or push unless I explicitly ask (running `/phase`, `/ship commit`, `/ship pr` or `/ship direct` counts as asking). Never stage `.solo/`, `CLAUDE.local.md` or `.claude/settings.local.json`.
+- Never commit or push unless I explicitly ask (running `/phase`, `/wrap commit`, `/wrap pr` or `/wrap direct` counts as asking). Never stage `.solo/`, `CLAUDE.local.md` or `.claude/settings.local.json`.
 - This is a shared repo: follow the team's existing conventions and formatting, and never add kit-specific comments or markers (such as token-guard-ignore) to the code.
 
 ## Conventions

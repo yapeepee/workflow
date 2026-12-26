@@ -29,7 +29,7 @@
 //   <repo>/.claude/settings.local.json      hooks, model, permissions (Claude Code's standard personal settings file)
 // All repo paths are added to .git/info/exclude — git's per-clone ignore list, which is never committed.
 // The installer never edits tracked files (not even .gitignore) and never runs git commands that write.
-// Shared repo (auto: more than one author in recent history): /ship and /sweep never touch git, the
+// Shared repo (auto: more than one author in recent history): /wrap and /sweep never touch git, the
 // formatter never reformats lines nobody changed, and nothing kit-specific is written into the code.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -346,7 +346,7 @@ function dotnetStack() {
   const containerTests = testProjects.filter((p) => /\bTestcontainers\b/i.test(readText(p) || ''));
   if (containerTests.length)
     notes.push(
-      `${containerTests.map(relT).join(', ')} ${containerTests.length > 1 ? 'use' : 'uses'} Testcontainers, so the Stop hook runs no .NET tests; /check and /ship still do. To run them on every turn anyway (Docker running), add this step to "stop" in .solo/config.json: ${JSON.stringify(tests)}`,
+      `${containerTests.map(relT).join(', ')} ${containerTests.length > 1 ? 'use' : 'uses'} Testcontainers, so the Stop hook runs no .NET tests; /check and /wrap still do. To run them on every turn anyway (Docker running), add this step to "stop" in .solo/config.json: ${JSON.stringify(tests)}`,
     );
   return {
     kind: 'dotnet',
@@ -428,8 +428,63 @@ function mergeSettings(existing, ours) {
 // ---------------- personal layer (~/.claude) ----------------
 const HOME_CLAUDE = path.join(os.homedir(), '.claude');
 
+// Skills the kit used to install under another name. Claude Code 2.1.333 added a /ship of its own (it commits, pushes and
+// opens a pull request) and stopped loading a personal skill of that name wherever its own command is available; anywhere
+// else the old copy would still run last version's instructions. Only the kit's own copy is removed, never one of yours.
+const RENAMED_SKILLS = [{ was: 'ship', now: 'wrap', why: 'Claude Code has a /ship of its own, which commits, pushes and opens a pull request, and it runs instead of a personal skill with that name' }];
+// `/ship` as a command: not `tasks/<slug>/ship.md`, which is data and keeps its name
+const commandToken = (name) => new RegExp(`(?<![\\w>*}.])/${name}(?!\\.md|[\\w-])`);
+
+function retireRenamedSkills() {
+  for (const { was, now, why } of RENAMED_SKILLS) {
+    const dir = path.join(HOME_CLAUDE, 'skills', was);
+    const file = path.join(dir, 'SKILL.md');
+    if (!(readText(file) || '').includes(MARK)) continue; // not installed, or a skill of your own
+    const renamed = `The kit's /${was} is now /${now}: ${why}. Notes written before this upgrade (a progress.md, an older task card) may still say /${was}.`;
+    if (!FORCE) {
+      notes.push(`${renamed} ~/.claude/skills/${was} is the kit's old copy; remove it with: node install.mjs --user-only --force`);
+      continue;
+    }
+    log.push(`  remove  ${shown(file)} (the kit's /${was} is now /${now})`);
+    if (!DRY) {
+      fs.rmSync(file);
+      try {
+        fs.rmdirSync(dir);
+      } catch {
+        /* files of your own next to it: the folder stays */
+      }
+    }
+    notes.push(renamed);
+  }
+}
+
+// A project's own files keep the lines an earlier kit wrote into them, and those lines are loaded by every session: one
+// that still says /ship would send you to Claude Code's command. They are updated where found word for word; a line you
+// reworded is left alone and named in the notes.
+function renameCommandsIn(file, template) {
+  const cur = readText(file);
+  if (cur === null) return;
+  let next = cur;
+  for (const { was, now } of RENAMED_SKILLS) {
+    const token = new RegExp(commandToken(now).source, 'g');
+    for (const line of template.split('\n')) {
+      const old = line.replace(token, `/${was}`);
+      if (old !== line) next = next.split(old).join(line);
+    }
+  }
+  if (next !== cur) {
+    log.push(`  update  ${shown(file)} (the kit's own lines: ${RENAMED_SKILLS.map((r) => `/${r.was} is now /${r.now}`).join(', ')})`);
+    if (!DRY) fs.writeFileSync(file, next);
+  }
+  for (const { was, now } of RENAMED_SKILLS) {
+    const left = next.split('\n').filter((l) => commandToken(was).test(l)).length;
+    if (left) notes.push(`${shown(file)} still says /${was} in ${left} line(s) the kit did not write. The kit's command is /${now} now, and /${was} runs Claude Code's own: change them by hand.`);
+  }
+}
+
 // Skills and agents are personal tools, like editor settings: they live in ~/.claude and never in a repo.
 function installSkillsAndAgents() {
+  retireRenamedSkills();
   for (const name of fs.readdirSync(path.join(KIT, 'skills'))) {
     const dst = path.join(HOME_CLAUDE, 'skills', name, 'SKILL.md');
     const cur = readText(dst);
@@ -507,7 +562,7 @@ const excludeFile = commonDir ? path.resolve(TARGET, commonDir, 'info', 'exclude
 // repo-relative prefix of TARGET, so exclude patterns still match when installing into a subfolder
 const prefix = top ? posix(path.relative(realPath(top), TARGET)) : '';
 const atTop = top !== null && prefix === '';
-if (!top) notes.push('Not a git repository: nothing to hide the kit from. Hooks still work; /ship and worktrees need git.');
+if (!top) notes.push('Not a git repository: nothing to hide the kit from. Hooks still work; /wrap and worktrees need git.');
 else if (!atTop) notes.push(`The git root is ${posix(top)}. Start claude in ${posix(TARGET)} (the folder you installed into), or reinstall at the git root.`);
 const statusBefore = top ? git(['status', '--porcelain']) : null;
 // Shared = someone other than you committed here recently (a teammate's repo counts even if they are its only author).
@@ -575,7 +630,7 @@ copyDir(path.join(KIT, 'engine'), path.join(TARGET, '.solo', 'engine'));
 
 // 3) config
 const config = {
-  '//': 'solo-ai-team config. stop = fast checks the Stop hook runs on edited files; full = /check and /ship. {file}/{files} are paths relative to the stack root. shared = other people commit to this repo: the kit never touches git or reformats their lines.',
+  '//': 'solo-ai-team config. stop = fast checks the Stop hook runs on edited files; full = /check and /wrap. {file}/{files} are paths relative to the stack root. shared = other people commit to this repo: the kit never touches git or reformats their lines.',
   shared: sharedRepo,
   stacks,
   ui: uiSource
@@ -684,12 +739,13 @@ for (const t of KIT_TEXT) {
     if (!DRY) fs.writeFileSync(file, cur.replace(t.was, t.now));
   } else notes.push(`${t.rel} words its instructions in its own way, so the kit left it alone. Say there that ${t.say}.`);
 }
+renameCommandsIn(path.join(TARGET, '.solo', 'requirements', 'index.md'), fs.readFileSync(path.join(KIT, 'templates', 'requirements-index.md'), 'utf8'));
 // An install from before .solo/history/ keeps its records in the current files: say once how to move them.
 const reqFolder = path.join(TARGET, '.solo', 'requirements');
 const tasksFolder = path.join(TARGET, '.solo', 'tasks');
 const answeredLeft = ((readText(path.join(TARGET, '.solo', 'questions.md')) || '').match(/^\s*-\s+~~\s*Q\d+/gm) || []).length;
 const changeLogs = (fs.existsSync(reqFolder) ? fs.readdirSync(reqFolder) : []).filter((n) => n.endsWith('.md') && /^##\s+Change\s*log\b/im.test(readText(path.join(reqFolder, n)) || '')).length;
-// shipped: ship.md has the Metrics line /ship writes (in a shared repo /phase writes ship.md earlier, without it)
+// shipped: ship.md has the Metrics line /wrap writes (in a shared repo /phase writes ship.md earlier, without it)
 const shippedTasks = (fs.existsSync(tasksFolder) ? fs.readdirSync(tasksFolder) : []).filter((n) => /\bshipped\s+\d{4}-\d{2}-\d{2}/i.test(readText(path.join(tasksFolder, n, 'ship.md')) || '')).length;
 if (answeredLeft || changeLogs || shippedTasks) {
   notes.push(`Records still sit in the current files: ${answeredLeft} answered question(s), ${changeLogs} Change log(s), ${shippedTasks} shipped task(s). Move them once, as docs/USAGE.md ("Records") describes; node .solo/engine/requirements.mjs lists what cannot move yet.`);
@@ -762,6 +818,8 @@ if (existingLocal !== null && !existingLocal.includes('/learn proposes additions
   }
 }
 
+renameCommandsIn(localMdFile, fs.readFileSync(path.join(KIT, 'templates', 'CLAUDE.local.md'), 'utf8'));
+
 // 7) .claude/settings.local.json — hooks, model, permissions (personal, merged with what is already there)
 const ours = readJson(path.join(KIT, 'settings.json'));
 const settingsFile = path.join(TARGET, '.claude', 'settings.local.json');
@@ -822,8 +880,8 @@ const why = explicitMode
       : 'only your commits in the last 200';
 console.log(
   effectiveShared
-    ? `\nMode: shared repo (${why}) → /ship and /sweep leave git to you, the formatter never touches lines you did not change, no kit comments in the code.`
-    : `\nMode: personal repo (${why}) → /ship can commit and open a PR when you ask, and every commit or push still asks first. If others commit here later, rerun with --shared --reconfigure.`,
+    ? `\nMode: shared repo (${why}) → /wrap and /sweep leave git to you, the formatter never touches lines you did not change, no kit comments in the code.`
+    : `\nMode: personal repo (${why}) → /wrap can commit and open a PR when you ask, and every commit or push still asks first. If others commit here later, rerun with --shared --reconfigure.`,
 );
 if (top && !DRY) {
   const statusAfter = git(['status', '--porcelain']);

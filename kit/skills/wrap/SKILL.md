@@ -1,5 +1,5 @@
 ---
-name: ship
+name: wrap
 description: 任務收尾（每個任務一次）：完整檢查 → test guard → 還沒 review 的改動 → 針對專案的安全審查（/secure）→ 比對架構決策與 architecture.md → 驗收對照 → 更新需求規則的狀態 → 交付 → 任務資料夾歸檔到 .solo/history/。共用 repo 預設只準備 commit 計畫與 PR 說明，不動 git
 argument-hint: "[manual|commit|pr|direct]"
 disable-model-invocation: true
@@ -17,7 +17,7 @@ metadata:
 
 If `.solo/engine/` does not exist in this repo, stop and tell me to run the solo-ai-team installer for this repo.
 
-Ship the active task. Mode: "$ARGUMENTS" (empty → `ship.mode` in `.solo/config.json`, or `manual` if that is not set). Phases done with `/phase` are already tested, reviewed and committed; this step covers what is left and the task as a whole.
+Wrap up the active task. Mode: "$ARGUMENTS" (empty → `ship.mode` in `.solo/config.json`, or `manual` if that is not set). Phases done with `/phase` are already tested, reviewed and committed; this step covers what is left and the task as a whole.
 
 1. Full check: `node .solo/engine/check.mjs --stage full`. If anything fails, fix it (at most 3 rounds) or stop and report. Never ship red.
 2. Test guard over the whole branch: `node .solo/engine/test-guard.mjs --base auto`. For every WEAKENED line, either restore the test or write one sentence on why it had to change (for example, the feature it covered was removed).
